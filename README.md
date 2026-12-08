@@ -54,8 +54,7 @@ Petclinic has no line in `scenarios.txt` yet, so its fix runs are not checked in
    every run it compares the application with the baseline. If they differ, it lists the files, keeps a copy of
    the application as it was in `results\<round>\demo-before-<prompt>-run<N>`, puts the baseline back and runs.
    No git is needed.
-   It also stops at once, before the round, before every run and before a follow-up, when the test IDE is not running
-   or Claude Code cannot reach IntelliJ IDEA's MCP server `idea` (as `claude mcp list` shows it), so no run is spent
+   It also stops at once, before the round, before every run and before a follow-up, when Claude Code cannot reach IntelliJ IDEA's MCP server `idea` (as `claude mcp list` shows it), so no run is spent
    without IntelliJ IDEA.
 3. In a command prompt in this folder. Debugging only is the default; fix and verify runs only with `fix` or
    `twostep`:

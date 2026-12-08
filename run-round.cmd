@@ -38,7 +38,7 @@ rem Browser-test prompts need the browser test modules in IntelliJ IDEA: tick th
 rem e2e-selenium) profile in the Maven tool window and reload before they run. The script reminds you and waits.
 rem
 rem Before it starts:
-rem   - IntelliJ IDEA (the test IDE with Agent Debug Recorder) is open on the demo application, Set Up is done,
+rem   - IntelliJ IDEA (with Agent Debug Recorder) is open on the demo application, Set Up is done,
 rem     and no program of the demo application is running.
 rem   - A baseline copy of the demo application sits next to it (...-demos-baseline). The first run of this
 rem     script makes it from the application as it is then. Before every run the application is compared with
@@ -67,8 +67,8 @@ rem (--resume with that ID; --continue would skip sessions started with -p) and 
 rem one report, as when you reply in the same conversation; the fix is checked as after a -fix prompt. Browser-test
 rem prompts are left out of this mode.
 rem
-rem Before the round and before every run (and, for two steps, before the follow-up) the script checks that the test IDE
-rem is running and that Claude Code reaches IntelliJ IDEA's MCP server "idea"; if not, it says so and stops at once,
+rem Before the round and before every run (and, for two steps, before the follow-up) the script checks that Claude Code
+rem reaches IntelliJ IDEA's MCP server "idea"; if not, it says so and stops at once,
 rem so no run is spent without IntelliJ IDEA (Ayan, 7 Dec 17:10).
 rem
 rem Every run starts from nothing: a new Claude Code session, and auto memory switched off
@@ -187,7 +187,7 @@ if "%MODE%"=="fix" if defined E2E (
 )
 if defined E2E if not defined E2E_OK (
   echo.
-  echo %NAME% needs the browser tests: in the test IDE, Maven tool window, Profiles, tick e2e-playwright and
+  echo %NAME% needs the browser tests: in IntelliJ IDEA, Maven tool window, Profiles, tick e2e-playwright and
   echo e2e-selenium, and reload. Prompts with "selenium" in the name use the Selenium tests, the others Playwright.
   pause
   set "E2E_OK=1"
@@ -278,15 +278,9 @@ echo [%TIME%] %NAME%, run %1 finished
 exit /b 0
 
 :ideacheck
-rem No run without IntelliJ IDEA: the test IDE (started with gradlew runIde) must be running, and Claude Code must reach
-rem its MCP server "idea" from the demo application's folder (claude mcp list checks every server it knows).
-set "IDEA_OK="
-for /f "usebackq" %%c in (`powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*idea.config.path=*intellijPlatform*sandbox*' }).Count"`) do if not "%%c"=="0" set "IDEA_OK=1"
-if not defined IDEA_OK (
-  echo STOPPED: the test IDE is not running. Start it with gradlew.bat runIde in the plugin's folder, open the demo
-  echo application in it, and run this again.
-  exit /b 1
-)
+rem No run without IntelliJ IDEA: Claude Code must reach its MCP server "idea" from the demo application's folder
+rem (claude mcp list checks every server it knows). Any IntelliJ IDEA with the demo application open will do: the
+rem installed one, or a test IDE started with gradlew runIde.
 set "MCP_OK="
 set "MCP_LINE="
 pushd "%APP%"
@@ -301,7 +295,7 @@ rem Not in a ( ) block: the line from claude mcp list can hold brackets, which w
 echo STOPPED: Claude Code cannot reach IntelliJ IDEA's MCP server "idea" from "%APP%".
 if defined MCP_LINE echo   claude mcp list says: "%MCP_LINE%"
 if not defined MCP_LINE echo   claude mcp list shows no server named idea.
-echo   Check that the test IDE has the demo application open and its MCP server is on, then run this again.
+echo   Check that IntelliJ IDEA has the demo application open and its MCP server is on, then run this again.
 exit /b 1
 
 :clean
