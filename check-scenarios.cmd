@@ -24,7 +24,7 @@ pushd "%APP%"
 echo.
 echo === Scenario checks (expected: all pass) ===
 rem clean first: classes compiled from an earlier change (a fix run) would otherwise run instead of the code as it is
-call mvnw.cmd -q -pl shopflow,debugging-lab clean verify -Dgroups=scenario-check
+call mvnw.cmd -q -pl shopflow,debugging-lab,backoffice clean verify -Dgroups=scenario-check
 set "UNIT=!errorlevel!"
 
 set "BROWSER=skipped"
