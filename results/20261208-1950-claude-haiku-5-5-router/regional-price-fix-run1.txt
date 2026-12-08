@@ -1,0 +1,69 @@
+The bug is in `PriceKey`: its `equals` and `hashCode` ignore the region. The price cache is keyed on `PriceKey`, so the West lookup finds the East entry. I fixed it, and the API now returns the right price for each region. I could not pause in the debugger, because this session's IntelliJ tools don't include a breakpoint tool.
+
+## Root cause
+
+`PriceKey.equals` and `hashCode` compare only the product id, not the region. `PricingService.priceFor` is `@Cacheable` with that key, so after East is cached, a West request matches the East entry and returns the East price.
+
+**What happened**
+1. `GET /api/products?region=EAST` calls `PricingService.priceFor(new PriceKey("P-HEADPHONES", EAST))` (`CatalogController.java:33`). The result is cached under that key.
+2. `GET /api/products?region=WEST` builds `PriceKey("P-HEADPHONES", WEST)`. The cache lookup calls `PriceKey.equals` (`PriceKey.java:31`), which returns true because only `productId` is compared.
+3. The cache returns the stored East price, 2,999.00, and `priceFor` never runs for West.
+
+**Deciding value**
+I could not read one at a pause. The request-level evidence is that West returned 2,999.00 right after East (observed below). The mechanism is inferred from the code.
+
+## Fix
+
+I applied this fix in `shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`. Its key change is the region comparison in `equals` and the region field in `hashCode`.
+
+```java
+// before
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+    }
+// after
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+    }
+```
+
+Other callers of `priceFor` are `CatalogController` and `BuyNowService`/`OrderService`. They all build their keys with a region, so the same fix covers them. The regional `priceFor` cache is the only place where keys are compared. The regression risk is low, since the change only makes keys for different regions distinct.
+
+## Test
+
+The repo already has the regression test, `FunctionalSeleniumTest.westShowsWestPricesAfterEast` (`e2e-selenium/.../FunctionalSeleniumTest.java:38`). It selects East, expects ₹2,999.00, selects West, and expects ₹3,149.00. I did not run it (see below). The same check through the API is what I ran.
+
+## How to check
+
+**Before the fix** (IntelliJ run configuration `ShopFlow`, port 8081):
+- East: `"price":2999.00`
+- West: `"price":2999.00` ← wrong
+
+**After the fix** (restarted through IntelliJ, which rebuilt the code):
+- East: `"price":2999.00`
+- West: `"price":3149.00`
+- East again: `"price":2999.00`
+
+Commands: `curl "http://localhost:8081/api/products?region=EAST"`, then `...region=WEST`, then `...region=EAST`, reading the `P-HEADPHONES` price each time.
+
+**What I did not run:**
+- The Selenium test. `e2e-selenium` depends on the `shopflow` artifact, which Maven couldn't resolve. The parent POM also doesn't list that module, and installing `shopflow` failed for the same reason. So the test is unrun, not failing.
+- `mvn test` in `shopflow` exited 0 with no test output. It probably has no unit tests, so it verifies only that the code compiles.
+- No breakpoint was set or hit. The session's tools didn't include a breakpoint tool, and I couldn't find its name. A breakpoint would confirm the `equals` call at `PriceKey.java:31`.
+
+I stopped the ShopFlow debug sessions I started. Nothing else was changed.
+
+## Evidence
+- `shopflow/.../pricing/PriceKey.java:31`, original `equals` compared only `productId`. Changed in the fix.
+- `shopflow/.../pricing/PricingService.java:26-28`: `@Cacheable(PRICE_CACHE)` on `priceFor(PriceKey)`, so the key depends on `PriceKey.equals`/`hashCode`.
+- `shopflow/.../catalog/CatalogController.java:33`: each product's price is looked up with `new PriceKey(id, deliveryRegion)`.
+- Live API, before the fix: West returned 2,999.00 after East (observed).
+- Live API, after the fix: West 3,149.00, East 2,999.00 (observed).

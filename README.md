@@ -87,6 +87,13 @@ Every `claude` call then gets `--model` with that name, and the round's folder e
 (`results\<date-time>-claude-sonnet-5-5`), so rounds with different models sit side by side. The setting stays in that
 command prompt: clear it with `set "AGENT_MODEL="` or open a new one to go back to Haiku.
 
+To keep a set of runs apart, for example runs made with IntelliJ's MCP server in router mode, set `RUN_LABEL`; it is
+added to the end of the folder's name (`results\<date-time>-claude-haiku-5-5-router`):
+
+```
+set "RUN_LABEL=router" & run-round.cmd 1 fix regional-price
+```
+
 The browser tests (`e2e-playwright`, `e2e-selenium`) are only in IntelliJ IDEA when their Maven profile is ticked, so
 their prompts run separately: tick the profile in the Maven tool window and reload first. The script reminds you and
 waits for a key.

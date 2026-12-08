@@ -142,6 +142,9 @@ call :ideacheck || exit /b 1
 for /f %%t in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmm"') do set "STAMP=%%t"
 set "OUT=%HERE%results\%STAMP%"
 if defined AGENT_MODEL set "OUT=%HERE%results\%STAMP%-%AGENT_MODEL%"
+rem An optional label at the end of the results folder's name, to keep a set of runs apart, for example
+rem   set "RUN_LABEL=router" & run-round.cmd 1 fix regional-price
+if defined RUN_LABEL set "OUT=%OUT%-%RUN_LABEL%"
 mkdir "%OUT%" 2>nul
 set "ABORT="
 
