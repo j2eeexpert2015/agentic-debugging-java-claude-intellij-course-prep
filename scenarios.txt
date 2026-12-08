@@ -1,0 +1,24 @@
+# Which check confirms each scenario's problem, for the automatic fix-and-validate runs.
+#
+# One line per scenario:  prompt;module;check class;browser test (optional);browser module (optional)
+#   prompt          the scenario: the prompt's file name in the course repository without "-debug" or "-fix" and ".txt"
+#   module          the Maven module the check runs in
+#   check class     the scenario check in checks\ (it passes while the problem is there)
+#   browser test    optional: a browser test (Maven -Dtest pattern) that must pass after the fix
+#   browser module  optional: its module and Maven profile, e2e-playwright (default) or e2e-selenium
+#
+# A new scenario: add its prompts in the course repository's prompts\, its check in checks\ under the application's path,
+# and one line here.
+
+failed-order;shopflow;CheckoutScenarioCheckTest;
+regional-price;shopflow;RegionalPriceScenarioCheckTest;
+regional-price-selenium;shopflow;RegionalPriceScenarioCheckTest;FunctionalSeleniumTest#westShowsWestPricesAfterEast;e2e-selenium
+loyalty-test;shopflow;LoyaltyScenarioCheckTest;
+discount-batch;debugging-lab;DiscountBatchScenarioCheckTest;
+invoice;shopflow;InvoiceScenarioCheckTest;
+transaction-import;debugging-lab;TransactionImportScenarioCheckTest;
+confirmation-email;shopflow;BuyNowScenarioCheckTest;
+order-history-queries;shopflow;OrderHistoryScenarioCheckTest;
+duplicate-orders;shopflow;DuplicateCheckoutScenarioCheckTest;
+missing-order-playwright;shopflow;RecentOrdersScenarioCheckTest;FunctionalPlaywrightTest#cartOrderAppearsInMyOrders*
+missing-order-selenium;shopflow;RecentOrdersScenarioCheckTest;FunctionalSeleniumTest#cartOrderAppearsInMyOrders*;e2e-selenium

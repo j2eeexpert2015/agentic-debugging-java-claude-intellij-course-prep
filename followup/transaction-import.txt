@@ -1,0 +1,2 @@
+A transaction that can't be imported should be rejected and reported, not lost. Now fix it in the
+code, not in the data file, and show me that it works.
