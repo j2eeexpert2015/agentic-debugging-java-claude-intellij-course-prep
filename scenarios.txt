@@ -22,3 +22,7 @@ order-history-queries;shopflow;OrderHistoryScenarioCheckTest;
 duplicate-orders;shopflow;DuplicateCheckoutScenarioCheckTest;
 missing-order-playwright;shopflow;RecentOrdersScenarioCheckTest;FunctionalPlaywrightTest#cartOrderAppearsInMyOrders*
 missing-order-selenium;shopflow;RecentOrdersScenarioCheckTest;FunctionalSeleniumTest#cartOrderAppearsInMyOrders*;e2e-selenium
+loyalty-points-batch;debugging-lab;LoyaltyPointsScenarioCheckTest;
+flash-sale;debugging-lab;FlashSaleScenarioCheckTest;
+handling-fee-batch;debugging-lab;HandlingFeeScenarioCheckTest;
+price-test-suite;debugging-lab;PriceTestsScenarioCheckTest;
