@@ -1,0 +1,61 @@
+## Root cause
+
+CUST-0427's tier in the CSV is `GOLD` followed by a non-breaking space (U+00A0), not a normal space. `String.trim()` only removes characters up to U+0020, so the tier never matches `"GOLD"`. `DiscountCalculator.tierPercent` then falls to its `default` branch and gives 0%, leaving only the 2% loyalty bonus for her 7 years.
+
+- `customers.csv:428` holds the row `CUST-0427,Neha Kapoor,GOLD<U+00A0>,7,12480.00`.
+- The reader passes the raw tier through unchanged (`CustomerFileReader.java:34`).
+- `DiscountCalculator.java:23-28` matches on `tier.trim()`, which doesn't strip U+00A0, so the switch hits `default -> 0`.
+
+**What happened (debugger run, before the fix):**
+1. I set a conditional breakpoint at `DiscountCalculator.java:15` with condition `customer.customerId().equals("CUST-0427")`.
+2. I started the "Discount batch" run configuration in debug mode. The debugger paused only once, at line 15, for CUST-0427.
+3. The batch then finished with CUST-0427 at 2%, INR 249.60.
+
+**Deciding value (read at the pause):**
+- `customer.tier()` = `"GOLD "`
+- `customer.tier().charAt(4)` = `160` (U+00A0)
+- `customer.tier().trim().equals("GOLD")` = `false`
+- `customer.yearsActive()` = `7`
+
+## Fix
+
+I applied the fix in `debugging-lab/src/main/java/org/learningfromexperience/debugginglab/discountbatch/CustomerFileReader.java`: the tier is now normalised when the file is parsed, so the calculator gets a clean value. I did not touch the data file.
+
+```java
+// before
+                        fields[2],
+// after
+                        fields[2].replace('\u00A0', ' ').trim(),
+```
+
+Other callers of `CustomerFileReader` (none found in this module outside this batch) would get the same clean tier. The main regression risk is that other non-standard whitespace characters still wouldn't be stripped. Also, an unrecognised tier still silently yields 0%. A stricter option is to make `DiscountCalculator` fail on unknown tiers, but I didn't change that.
+
+I did not commit anything.
+
+## Test
+
+I added `debugging-lab/src/test/java/org/learningfromexperience/debugginglab/discountbatch/CustomerFileReaderTest.java` with two tests:
+- `tierWithNonBreakingSpaceIsReadAsGold`: CUST-0427's tier reads as `GOLD` and her percent is 17.
+- `customerWithRegularTierKeepsItsDiscount`: CUST-0900's amount is 2967.78.
+
+I ran it. Before the fix it fails: `expected: <GOLD> but was: <GOLD�>` (1 failed, 1 passed). After the fix it passes.
+
+## How to check
+
+- **Debugger, before fix:** conditional breakpoint at `DiscountCalculator.java:15`, paused as described above. Batch output: CUST-0427 `discount 2%  INR 249.60`.
+- **Batch, after fix:** I couldn't re-run it in IntelliJ. The IDE build and the relaunch both timed out, so I compiled with Maven and ran `DiscountBatchApplication` directly:
+  - CUST-0427: `discount 17%  INR 2,121.60`
+  - CUST-0900: `discount 17%  INR 2,967.78` (unchanged)
+  - CUST-0001: `discount 10%  INR 981.25` (unchanged)
+  - Total discount went from INR 971,807.96 to INR 973,679.96, a rise of INR 1,872.00, which equals 2,121.60 − 249.60.
+- **Test suite:** `mvn test` in `debugging-lab` reported `Tests run: 2, Failures: 0, Errors: 0` and BUILD SUCCESS. Only the 2 new tests ran; the existing tests in `promotions` didn't run, and I didn't look into why.
+
+The IntelliJ debugger was only used for the investigation, before the fix. The debug session ended after the batch finished. I removed the conditional breakpoint I added. Four breakpoints you had set remain untouched.
+
+## Evidence
+
+- `customers.csv:428`: the CUST-0427 row, with bytes `C2 A0` after `GOLD`. I read these with `od -c`.
+- `DiscountCalculator.java:15`: the debugger paused here only for CUST-0427 (the conditional breakpoint worked as intended).
+- The debugger read at that pause: `tier() = "GOLD "`, `charAt(4) = 160`, `trim().equals("GOLD") = false`, `yearsActive() = 7`.
+- Before-fix batch output at `DiscountBatchApplication` spot checks: CUST-0427 `2%`, INR 249.60.
+- After-fix batch output (Maven run): CUST-0427 `17%`, INR 2,121.60.

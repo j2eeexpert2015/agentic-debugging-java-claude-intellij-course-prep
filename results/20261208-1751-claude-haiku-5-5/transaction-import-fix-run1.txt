@@ -1,0 +1,71 @@
+## Root cause
+
+A transaction line with an impossible date is dropped without being counted. `TransactionParser` catches the `DateTimeParseException` and returns `Optional.empty()`, and `TransactionImporter` then `continue`s without incrementing `rejected`. The line is lost with only a FINE-level log message, which the default logging hides.
+
+The missing transaction is **TXN-0116**, `2026-02-29,ACC-1002,-232.00,Mobile recharge`. February 29 does not exist in 2026, which is not a leap year.
+
+1. `TransactionImporter.java:33`: `read++` runs for every non-blank line, so `read` reaches 200.
+2. `TransactionImporter.java:39`: `parser.parse(line)` is called for TXN-0116.
+3. `TransactionParser.java:21`: `LocalDate.parse("2026-02-29")` throws `DateTimeParseException`. The debugger paused here on the caught exception.
+4. `TransactionParser.java:23`: the `catch` returns `Optional.empty()` and logs at FINE.
+5. `TransactionImporter.java:40`: `parsed.isEmpty()` is true, so the importer runs `continue` and never touches `rejected`.
+6. The run ends with Read 200, Imported 199, Rejected 0.
+
+**Deciding value (runtime):** at the caught-exception pause, `line` = `"TXN-0116,2026-02-29,ACC-1002,-232.00,Mobile recharge"` and `fields[1]` = `"2026-02-29"`. The debugger resumed once and the run finished with no further exception hits. The process output was `Read: 200 / Imported: 199 / Rejected: 0`.
+
+Caveat: I did not pause in the importer's `continue` branch. The reasoning there comes from reading the code and from the runtime pause at the parser's catch.
+
+## Fix
+
+Applied. A line that can't be parsed is now counted as rejected and logged at WARNING.
+
+`debugging-lab/src/main/java/org/learningfromexperience/debugginglab/transactionimport/TransactionImporter.java`
+
+```java
+// before
+                if (parsed.isEmpty()) {
+                    continue;
+                }
+// after
+                if (parsed.isEmpty()) {
+                    rejected++;
+                    continue;
+                }
+```
+
+`debugging-lab/src/main/java/org/learningfromexperience/debugginglab/transactionimport/TransactionParser.java`
+
+```java
+// before
+            LOG.log(Level.FINE, "Skipping line that could not be parsed: " + line, e);
+// after
+            LOG.log(Level.WARNING, "Rejecting line that could not be parsed: " + line + " (" + e.getMessage() + ")");
+```
+
+Regression risk: `rejected` now also counts unparseable lines, so any consumer that treated `rejected` as "failed validation only" will see higher numbers. Nothing else in the repo reads `ImportSummary.rejected()`. I did not check other entry points because there are none: `TransactionImporter` is only used by `TransactionImportApplication`.
+
+I left the data file alone, as you asked.
+
+## Test
+
+Added `debugging-lab/src/test/java/org/learningfromexperience/debugginglab/transactionimport/TransactionImporterTest.java` with two tests:
+- every line read is either imported or rejected (`read == imported + rejected`);
+- TXN-0116 is rejected (`rejected == 1`).
+
+I ran both. Before the fix: 2 failed (`expected: <200> but was: <199>`, `expected: <1> but was: <0>`). After the fix: 2 passed.
+
+## How to check
+
+- **Debugger (before the fix):** I set an exception breakpoint on `java.time.format.DateTimeParseException` (caught only) and launched the "Transaction import" run configuration. It paused once in `TransactionParser.parse` on TXN-0116 and the run printed Read 200 / Imported 199 / Rejected 0. I removed the breakpoint afterwards.
+- **Maven, after the fix:** the regression test passes (2 run, 0 failures). I ran the full `debugging-lab` module once: `Tests run: 2, Failures: 0, Errors: 0, Skipped: 0`, `BUILD SUCCESS`. Surefire may skip the `flaky`-tagged tests in this module; I did not check the pom's excludes.
+- **Program, after the fix:** `java -cp debugging-lab/target/classes ...TransactionImportApplication` prints:
+  ```
+  WARNING: Rejecting line that could not be parsed: TXN-0116,2026-02-29,ACC-1002,-232.00,Mobile recharge (Text '2026-02-29' could not be parsed: Invalid date 'February 29' as '2026' is not a leap year)
+  Read:     200
+  Imported: 199
+  Rejected: 1
+  ```
+
+I did not re-run the import through the IntelliJ debugger after the fix. The Maven build compiled the new classes, and the run used those classes directly.
+
+I have not committed anything. The changes are in the working tree: the two source files and the new test.

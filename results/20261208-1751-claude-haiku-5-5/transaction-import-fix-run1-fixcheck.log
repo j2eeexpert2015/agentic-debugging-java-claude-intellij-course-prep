@@ -1,0 +1,2 @@
+Dec 08, 2026 6:40:32 PM org.learningfromexperience.debugginglab.transactionimport.TransactionParser parse
+WARNING: Rejecting line that could not be parsed: TXN-0116,2026-02-29,ACC-1002,-232.00,Mobile recharge (Text '2026-02-29' could not be parsed: Invalid date 'February 29' as '2026' is not a leap year)

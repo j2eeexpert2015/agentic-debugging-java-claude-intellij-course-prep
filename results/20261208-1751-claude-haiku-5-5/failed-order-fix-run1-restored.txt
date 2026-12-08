@@ -1,0 +1,3 @@
+
+	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos-baseline\shopflow\src\main\java\org\learningfromexperience\shopflow\checkout\OrderService.java
+	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos\shopflow\src\test\java\org\learningfromexperience\shopflow\checkout\CheckoutStockTest.java

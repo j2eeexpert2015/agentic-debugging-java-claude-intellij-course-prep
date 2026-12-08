@@ -1,0 +1,52 @@
+## Root cause
+
+My Orders asks the database for Asha's 40 "most recent" orders, but the query sorts oldest-first. Asha has 41 orders, so the new one is cut off. Ravi has only one seeded order, so his new order is always in the first 40 and his test passes.
+
+1. **What happened** (debugged run of `FunctionalPlaywrightTest.cartOrderAppearsInMyOrdersForAsha`):
+   1. The test places an order as Asha (`C-1001`) and opens My Orders. The request reaches `OrderHistoryService.java:32` with `customerId = "C-1001"`.
+   2. That line calls `findTop40ByCustomerIdOrderByCreatedAt`, defined in `OrderRepository.java:9`. The method name has no `Desc`, so Spring Data sorts ascending by `createdAt`, and `TOP 40` keeps the first 40 rows.
+   3. The service then re-sorts the 40 rows newest-first (`OrderHistoryService.java:33`). That only reorders what was already selected, so the new order never comes back.
+   4. The test checks the order number from the confirmation message against the IDs in `#order-list`, and it isn't there.
+
+2. **Deciding value** (read at the pause on `OrderHistoryService.java:32`, session 311):
+   - `orderRepository.findTop40ByCustomerIdOrderByCreatedAt(customerId)` returned `40 orders; first id=1040, last id=1079`. These are the seeded orders, and the newest of them is dated `2026-12-06T13:15:43Z`.
+   - `orderRepository.findAll()` filtered to `C-1001` has **41** orders, so the new order exists in the database. Its `createdAt` is later than the list's last entry, which means the ascending `TOP 40` leaves it out.
+
+Runtime observations are above. The inference is that the new order is outside the 40 returned: the 40 rows returned are exactly the seeded ones, and the 41st row (the new order) is not among them. I did not read the new order's ID at the pause.
+
+## Fix
+
+Applied. Rename the derived query to sort newest-first, so `TOP 40` keeps the 40 most recent orders:
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/orders/OrderRepository.java`
+```java
+// before
+    List<CustomerOrder> findTop40ByCustomerIdOrderByCreatedAt(String customerId);
+// after
+    List<CustomerOrder> findTop40ByCustomerIdOrderByCreatedAtDesc(String customerId);
+```
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/orders/OrderHistoryService.java`
+```java
+// before
+        return orderRepository.findTop40ByCustomerIdOrderByCreatedAt(customerId).stream()
+// after
+        return orderRepository.findTop40ByCustomerIdOrderByCreatedAtDesc(customerId).stream()
+```
+
+The `.sorted(...reversed())` in `OrderHistoryService` is now redundant but harmless, so I left it. The Selenium test (`e2e-selenium/.../FunctionalSeleniumTest.java:85`) runs through the same `ordersOf` path, so this fix covers it too. I did not run the Selenium suite.
+
+Regression risk: low. The only caller is `ordersOf`, and the method name is referenced nowhere else (checked with `git grep`).
+
+## Test
+
+No new test was added. The existing `cartOrderAppearsInMyOrdersForAsha` is the regression test. I ran it before and after the fix (see below), and did not change it.
+
+## How to check
+
+- **Before the fix:** `./mvnw -P e2e-playwright -pl e2e-playwright -am -Dtest='FunctionalPlaywrightTest#cartOrderAppearsInMyOrdersForAsha+cartOrderAppearsInMyOrdersForRavi' -Dsurefire.failIfNoSpecifiedTests=false test` gave `Tests run: 2, Failures: 1`. Asha's test failed (`Expecting ListN:` …) and Ravi's passed.
+- **After the fix:** the same command gave `Tests run: 2, Failures: 0`, `BUILD SUCCESS`. Both tests pass.
+- **Whole Playwright suite after the fix** (`./mvnw -P e2e-playwright -pl e2e-playwright -am test`): `Tests run: 9, Failures: 0`, `BUILD SUCCESS`. The shopflow module tests in the same run also passed (`Tests run: 5, Failures: 0`).
+- The `myOrdersListsOrdersWithPointsAndInvoices` test still expects 40 orders for Asha, and it still passes, since the 40 newest are still 40.
+
+Debugger notes: I set one breakpoint, which I added and then removed. Session 311 is stopped. A breakpoint on `PriceKey.equals` (`bp#2`) was already there and I left it alone. The debugger ran the Asha test with the code before the fix, so the pause values above are from the broken code. I ran the Maven tests in place of an IntelliJ-side run, so the "before" and "after" results come from Maven, not IntelliJ.

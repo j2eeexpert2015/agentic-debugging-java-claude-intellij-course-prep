@@ -1,0 +1,6 @@
+prompt,run,started,finished,run_took,cost_usd,cost_debug_usd,cost_fix_usd,turns,agent_ms,files_changed,problem_gone,fix_complete,other_tests,browser_test,report
+"discount-batch-fix","1","17:51:39.32","18:06:44.75","15 min 5 s","0.03","","","38","899606","CustomerFileReader.java CustomerFileReaderTest.java","yes","yes","passed","-","discount-batch-fix-run1-Discount-batch-fix-v1.html"
+"failed-order-fix","1","18:07:58.62","18:18:13.03","10 min 14 s","0.04","","","55","611304","OrderService.java CheckoutStockTest.java","yes","yes","passed","-","failed-order-fix-run1-ShopFlow-fix-v1.html"
+"loyalty-test-fix","1","18:21:03.84","18:26:11.46","5 min 7 s","0.03","","","49","305449","CampaignServiceTest.java","yes","yes","passed","-","loyalty-test-fix-run1-All-ShopFlow-tests-fix-v1.html"
+"regional-price-fix","1","18:28:12.37","18:34:41.72","6 min 29 s","0.04","","","58","388025","PriceKey.java PriceKeyTest.java","yes","yes","passed","-","regional-price-fix-run1-ShopFlow-fix-v1.html"
+"transaction-import-fix","1","18:37:09.53","18:39:52.37","2 min 42 s","0.03","","","29","161068","TransactionImporter.java TransactionParser.java TransactionImporterTest.java","yes","yes","passed","-","transaction-import-fix-run1-Transaction-import-fix-v1.html"

@@ -1,0 +1,2 @@
+
+	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos-baseline\shopflow\src\test\java\org\learningfromexperience\shopflow\loyalty\CampaignServiceTest.java

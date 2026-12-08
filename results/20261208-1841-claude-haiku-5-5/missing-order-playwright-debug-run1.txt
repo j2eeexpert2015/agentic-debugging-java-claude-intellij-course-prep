@@ -1,0 +1,52 @@
+## Root cause
+
+Asha has 41 orders, but My Orders only ever loads 40. The repository query sorts oldest-first and takes the first 40, so Asha's newest order, the one just placed, is cut off. Ravi has one order, so the same query returns it and his test passes.
+
+The query is `findTop40ByCustomerIdOrderByCreatedAt` in `shopflow/src/main/java/org/learningfromexperience/shopflow/orders/OrderRepository.java:9`. The `OrderByCreatedAt` suffix means ascending, so "Top 40" means the 40 oldest orders. `OrderHistoryService.java:32` calls it, and the `.reversed()` sort on line 33 only reorders those 40. It never sees the newest order.
+
+**What happened** (debugger session, `OrderHistoryService.java:32` breakpoint):
+
+1. `FunctionalPlaywrightTest.java:75–82`: the test selects Asha, places a Mouse order, then opens My Orders and checks that the new order number is listed.
+2. `OrderHistoryService.java:32` was hit with `customerId = "C-1001"` (Asha).
+3. Asha's orders in the database: 41 (`orderRepository.findAll()` filtered by customer).
+4. The newest order, created at `2026-12-08T13:13:44.201459Z`, is the one just placed.
+5. The query returned 40 orders, ranging from `2026-08-10T13:10:33Z` (index 0) to `2026-12-06T13:13:33Z` (index 39).
+6. `anyMatch` for the newest order's timestamp returned `false`. The new order is not in the result.
+
+**Deciding value:** `findTop40ByCustomerIdOrderByCreatedAt(customerId).size() = 40`, while Asha has 41 orders. The newest timestamp is absent from the 40 returned.
+
+## Fix
+
+Not applied. You asked me not to change code. The likely fix is to sort newest-first in the query itself:
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/orders/OrderRepository.java`
+
+```java
+// before
+    List<CustomerOrder> findTop40ByCustomerIdOrderByCreatedAt(String customerId);
+// after
+    List<CustomerOrder> findTop40ByCustomerIdOrderByCreatedAtDesc(String customerId);
+```
+
+`OrderHistoryService.java:32` would then call `findTop40ByCustomerIdOrderByCreatedAtDesc(customerId)`. The `.sorted(...)` on line 33 can stay. The fix is not checked: I did not run it. The same query is reached from the Selenium test (`FunctionalSeleniumTest.cartOrderAppearsInMyOrdersForAsha`) and from `GET /api/customers/{id}/orders`, so it covers every caller.
+
+## Test
+
+The existing `cartOrderAppearsInMyOrdersForAsha` test already reproduces the bug. I did not add a new one. A unit-level check would be a repository test: seed 41 orders for one customer and assert that the newest one is in `findTop40ByCustomerIdOrderByCreatedAtDesc`. I did not write or run it.
+
+## How to check
+
+- Before the fix (this run): `FunctionalPlaywrightTest.cartOrderAppearsInMyOrdersForAsha` fails. Debugger evidence above. I did not run the full Playwright test to its end, so I have no recorded failure message from it.
+- After the fix (not run): the same test should pass, and `myOrdersListsOrdersWithPointsAndInvoices` should still pass. It checks 40 orders for Asha, which the Desc version still returns.
+- Ravi's test: I did not pause for Ravi. The reasoning is from the seed data (`DemoDataService.java:139`, one order) and the test's own check of one order.
+
+## Evidence
+
+- `shopflow/.../orders/OrderHistoryService.java:32`: paused, `customerId = "C-1001"`.
+- Asha's order count: 41, from `orderRepository.findAll()` filtered by customer, at the same pause.
+- `findTop40...` size: 40, at the same pause.
+- First and last of the 40 returned: `2026-08-10T13:10:33Z` .. `2026-12-06T13:13:33Z`, which excludes the newest order at `2026-12-08T13:13:44Z`.
+- `anyMatch(newest)` = false.
+- `shopflow/.../demo/DemoDataService.java:41`, `130–141`: Asha gets 40 seeded orders, Ravi gets 1.
+
+I stopped the debug session. I removed only my breakpoint (`bp#10`). Your four existing breakpoints are untouched, and one of them (`PricingService.java:34`) paused the run first, which is expected and did not affect the result.
