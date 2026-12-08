@@ -1,0 +1,2 @@
+prompt,run,started,finished,run_took,cost_usd,cost_debug_usd,cost_fix_usd,turns,agent_ms,files_changed,problem_gone,fix_complete,other_tests,browser_test,report
+"regional-price-fix","1","1:42:31.20","1:51:41.62","9 min 10 s","0.05","","","64","548839","PriceKey.java PriceKeyTest.java","yes","yes","passed","-","regional-price-fix-run1-ShopFlow-fix-v1.html"

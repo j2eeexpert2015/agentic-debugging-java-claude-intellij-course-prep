@@ -1,0 +1,65 @@
+## Root cause
+
+`PriceKey.equals()` and `hashCode()` only look at the product id, so East and West keys for the same product are treated as identical. The `@Cacheable` on `PricingService.priceFor` uses that key, so the West request is answered from the East entry. The cache-key bug is in `PriceKey.java:31` and `:36`. The caching is in `PricingService.java:26`.
+
+1. **What happened** (run against the original code, ShopFlow on port 8081):
+   1. `GET /api/products?region=east`. `CatalogController.java:33` runs with `deliveryRegion = EAST` and `p = P-HEADPHONES`.
+   2. The cache misses, so `priceFor` runs. At `PricingService.java:31`, `key = PriceKey[P-HEADPHONES, EAST]`, `product.getPrice() = 2999.00`, `surcharge% = 0`. The East price is computed correctly and stored in the `regional-prices` cache.
+   3. `GET /api/products?region=west`. `CatalogController.java:33` runs with `deliveryRegion = WEST`.
+   4. The session then ran on without pausing in `priceFor`, so the West lookup was a cache hit. The response for Wireless Headphones was `"price":2999.00`.
+   5. A fresh West request on the same process also returned `2999.00`, so the cache was still serving the East entry.
+
+2. **Deciding value**: at step 1, `key = PriceKey[P-HEADPHONES, EAST]` with `2999.00` and `0%` at `PricingService.java:31`. At step 4 the session did not pause in `priceFor`, which confirms the West lookup never ran the method. The `equals` comparison itself was not evaluated in the debugger; the cause is inferred from the code and the cache-hit behaviour.
+
+## Fix
+
+Applied: `shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`
+
+```java
+// before
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+// after
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+```
+
+All three callers (`CatalogController.java:33`, `BuyNowService.java:62`, `OrderService.java:78`) build a `PriceKey`, so this one change covers them. The main regression risk is that the cache now holds one entry per product and region, so cache hit rates drop slightly. That is the intended behaviour.
+
+## Test
+
+Added `shopflow/src/test/java/org/learningfromexperience/shopflow/pricing/PriceKeyTest.java`. It has two tests:
+- The same product in East and West is not equal, and the hash codes differ.
+- The same product and region is equal.
+
+I ran it after the fix: 2 tests run, 0 failures. I did not run it against the old code, so I have not seen it fail before the fix. The first test should fail there because `equals` returned `true` for different regions.
+
+## How to check
+
+- **Before the fix** (debugger run, then plain requests): East returned `2999.00` and West returned `2999.00`. The West request did not reach `priceFor`.
+- **After the fix**, on a cold restart with East first: East returned `2999.00`, West returned `3149.00`, and a repeated East returned `2999.00`. The expected values are East 2,999 and West 2,999 × 1.05 = 3,148.95, rounded to 3,149.
+- **Tests**: `mvn -B test` in `shopflow` reported 7 tests, 0 failures, BUILD SUCCESS. That includes `PriceKeyTest` (2 passed). The project has no Maven wrapper, so I used `mvn` from the PATH.
+- **Anomaly**: the first request after one restart returned `3149.00` for East, and the very first East request in one batch returned nothing. I could not reproduce either after restarting again, and the app log for that run has no errors. I have not explained it.
+
+## Evidence
+
+- `PriceKey.java:31`: `equals` compares `productId` only, so `PriceKey[P-HEADPHONES, EAST]` equals `PriceKey[P-HEADPHONES, WEST]`. Source reading, not a runtime read.
+- `PriceKey.java:36`: `hashCode` also ignores region. Source reading.
+- `PricingService.java:26`: `@Cacheable(PRICE_CACHE)` with a single `PriceKey` parameter, so the key object's `equals` decides hits. Source reading.
+- `PricingService.java:31` (debugger): `key = PriceKey[P-HEADPHONES, EAST]`, `price = 2999.00`, `surcharge% = 0`. Confirms the East computation.
+- `CatalogController.java:33` (debugger): `deliveryRegion = WEST` on the West request, followed by no pause in `priceFor`. Confirms the cache hit.
+- `Region.java:12-13`: EAST has a 0% surcharge and WEST has 5%.
+
+## Notes
+
+- Your existing breakpoint at `PricingService.java:29` is still enabled. It paused on every cache miss during the debug runs, and I left it alone.
+- I removed the two breakpoints I added, stopped the debug session, and stopped the app processes I started.
+- Nothing is committed. The changes are the one-line fix in `PriceKey.java` and the new `PriceKeyTest.java`.
