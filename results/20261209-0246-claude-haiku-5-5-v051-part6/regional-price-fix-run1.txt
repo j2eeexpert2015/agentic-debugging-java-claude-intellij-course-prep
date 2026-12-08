@@ -1,0 +1,74 @@
+## Root cause
+
+The price cache is keyed by `PriceKey`, but `PriceKey.equals()` and `hashCode()` only look at the product id. The region is ignored. So the East price for Wireless Headphones is stored under a key that also matches the West request, and West gets the cached East price without recomputing anything.
+
+- `shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PricingService.java:26`: `priceFor(PriceKey)` is `@Cacheable(PRICE_CACHE)`, so the `PriceKey` object is the cache key.
+- `shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java:31` and `:36`: equality and hash use only `productId`.
+
+**What happened** (reproduced with the debugger attached):
+
+1. `GET /api/products?region=east` ran. Each of the 9 products missed the cache, so `priceFor` ran for every one. My logpoint at `PricingService.java:31` printed `PRICE COMPUTED key=PriceKey[P-HEADPHONES, EAST] list=2999.00` among them.
+2. `GET /api/products?region=west` ran. The logpoint never fired, so every product was served from the cache. The response was `"price":2999.00`.
+
+**Deciding value:** at the pause for `PriceKey[P-HEADPHONES, EAST]` (`PricingService.java:29`), `key.getRegion().getSurchargePercent()` was `0`, so the East price was 2999.00. The West request never reached the method body, which is why its 5% surcharge was never applied. The logpoints show the same thing: nine computations for EAST and none for WEST.
+
+## Fix
+
+I applied this change to `shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`:
+
+```java
+// before
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+// after
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+```
+
+- Every caller that reaches the cache (`CatalogController`, `BuyNowService`, `OrderService`) builds a `PriceKey` and calls `priceFor`, so this one change covers all of them.
+- Risk: each region now has its own cache entry, so the cache holds more entries. That is correct behaviour and the data set is small.
+- I did not add a separate cache-key expression in `@Cacheable`. Making `PriceKey` equal only when product and region both match is the root fix.
+
+## Test
+
+I added `shopflow/src/test/java/org/learningfromexperience/shopflow/pricing/PriceKeyTest.java` with two tests:
+- the same product in EAST and WEST is not equal and has a different hash;
+- the same product and region is equal.
+
+I ran `mvn -Dtest=PriceKeyTest test`: **2 run, 0 failures**. I did not run this test against the old code before the fix, so I have not seen it fail. The "before" behaviour comes from the live app, shown above.
+
+## How to check
+
+**Before the fix (live app, East then West):** East returned `2999.00` and West returned `2999.00`. This was the bug.
+
+**After the fix (live app, normal run, no debugger):**
+- East: `"price":2999.00`
+- West: `"price":3149.00`
+- North: `"price":2999.00`
+- East again: `"price":2999.00`
+
+The West value matches your expected 3,149. The app ran from the IDE run configuration, not the debugger. The debugger session was stopped before the check.
+
+**Full suite:** `mvn test` in `shopflow` ran 7 tests, 0 failures, 0 errors, and the IntelliJ build was clean.
+
+## Evidence
+
+- `PriceKey.java:31`, `:36`: equality and hash ignored the region before the fix.
+- `PricingService.java:26`: `@Cacheable(PRICE_CACHE)` keys on the `PriceKey` object.
+- `PricingService.java:29`, debugger pause: `key = PriceKey[P-HEADPHONES, EAST]`, and `key.getRegion().getSurchargePercent()` = `0`.
+- `PricingService.java:31`, logpoint: nine `PRICE COMPUTED ... EAST` lines and zero `WEST` lines before the fix.
+- After the fix, the live East → West → East sequence returned the expected values in the order you described.
+
+## Notes
+
+- **Your breakpoint:** a breakpoint you had set at `PricingService.java:29` (enabled, suspend-all) paused every cache miss. I resumed through those pauses. I left it in place and did not change it. Remove it if it's no longer needed.
+- **IDE build:** the first IntelliJ build after my edit failed with "cannot find symbol class Region" in `PriceKey.java`. A second build succeeded, and Maven compiled the code cleanly both times. I did not look into the first failure further.
+- **Cleanup:** the debug session is stopped, my logpoint is removed, and the app I started on port 8081 is stopped. Nothing is committed.
