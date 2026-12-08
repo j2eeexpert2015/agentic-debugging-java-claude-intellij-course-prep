@@ -85,9 +85,10 @@ if not exist "%APP%\pom.xml" (
   echo Set APP_DIR to its folder, for example: set APP_DIR=C:\agentic-lab\agentic-debugging-java-claude-intellij-demos
   exit /b 1
 )
-rem Left out of the comparison: IDE and build files, the recorder's reports, and Claude Code's settings and skill
+rem Left out of the comparison: IDE and build files, the recorder's reports, the reports the agent writes with the
+rem course's investigation-report skill, and Claude Code's settings and skills
 set "BASE=%APP%-baseline"
-set "SKIP=/XD .idea .claude .git target out debug-reports node_modules /XF *.iml"
+set "SKIP=/XD .idea .claude .git target out debug-reports agent-reports node_modules /XF *.iml"
 if not exist "%BASE%\pom.xml" (
   echo Making the baseline copy of the demo application in "%BASE%" ...
   robocopy "%APP%" "%BASE%" /MIR %SKIP% /NJH /NJS /NDL /NFL /NP >nul
