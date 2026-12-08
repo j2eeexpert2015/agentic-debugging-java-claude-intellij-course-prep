@@ -24,12 +24,19 @@ import java.util.regex.Pattern;
  * {@code prompts/lessons/} or {@code prompts/exercises/}. A prompt file may be wrapped over several lines: they are
  * joined with spaces, as run-round.cmd does, and wrapped again at {@value #WIDTH} characters, so GitHub shows each
  * prompt without a scroll bar. The section sits between the lines {@code <!-- lessons:start -->} and
- * {@code <!-- lessons:end -->}; the rest of README.md is left as it is.
+ * {@code <!-- lessons:end -->}; a short contents table with a link to each heading sits between
+ * {@code <!-- index:start -->} and {@code <!-- index:end -->}, near the top. The rest of README.md is left as it is.
  */
 public final class CourseReadme {
 
     static final String START = "<!-- lessons:start -->";
     static final String END = "<!-- lessons:end -->";
+    static final String INDEX_START = "<!-- index:start -->";
+    static final String INDEX_END = "<!-- index:end -->";
+
+    /** One row of COURSE.md: the README heading, the scenario cell and what you see. */
+    record Row(boolean lesson, String number, String title, String heading, String scenarioCell, String whatYouSee) {
+    }
     static final int WIDTH = 76;
 
     private static final Pattern LINK = Pattern.compile("\\[([a-z0-9-]+)]\\((lessons/[a-z0-9-]+\\.md)\\)");
@@ -56,7 +63,13 @@ public final class CourseReadme {
             System.err.println("README.md has no " + START + " ... " + END + " lines; add them where the section goes.");
             System.exit(2);
         }
-        String updated = old.substring(0, s) + section(course) + old.substring(e + END.length());
+        List<Row> rows = rows(course);
+        String updated = old.substring(0, s) + section(course, rows) + old.substring(e + END.length());
+        int is = updated.indexOf(INDEX_START);
+        int ie = updated.indexOf(INDEX_END);
+        if (is >= 0 && ie > is) {
+            updated = updated.substring(0, is) + index(rows) + updated.substring(ie + INDEX_END.length());
+        }
         if (check) {
             System.out.println(updated.equals(old) ? "README.md is up to date." : "README.md is out of date: run without --check.");
             System.exit(updated.equals(old) ? 0 : 1);
@@ -69,21 +82,13 @@ public final class CourseReadme {
         }
     }
 
-    static String section(Path course) throws IOException {
-        StringBuilder out = new StringBuilder();
-        out.append(START).append('\n');
-        out.append("## Lessons and exercises\n\n");
-        out.append("Written by `tools/CourseReadme.java` in the course prep kit from [COURSE.md](COURSE.md) and `prompts/`:\n");
-        out.append("change those, not this section. Paste a prompt into Claude Code in IntelliJ IDEA's terminal, with the\n");
-        out.append("demos project open. Each scenario has two prompts that differ only in the last sentence: **Debug** only\n");
-        out.append("investigates; **Fix and verify** also changes the code and shows that it works.\n");
+    /** The lessons and exercises of COURSE.md, in order. */
+    static List<Row> rows(Path course) throws IOException {
+        List<Row> rows = new ArrayList<>();
         String part = "";
         for (String line : Files.readAllLines(course.resolve("COURSE.md"), StandardCharsets.UTF_8)) {
             if (line.startsWith("## ")) {
                 part = line.substring(3).strip().toLowerCase();
-                if (part.equals("lessons") || part.equals("exercises")) {
-                    out.append("\n### ").append(line.substring(3).strip()).append('\n');
-                }
                 continue;
             }
             if (!line.startsWith("|") || line.startsWith("|---")) continue;
@@ -91,11 +96,65 @@ public final class CourseReadme {
             if (cells.length < 3) continue;
             String first = cells[1].strip();
             if (part.equals("lessons") && first.matches("[0-9]+") && cells.length >= 4) {
-                appendScenario(out, course, "#### Lesson " + first + ": " + cells[2].strip(), cells[3].strip(), null);
+                String title = cells[2].strip();
+                rows.add(new Row(true, first, title, "Lesson " + first + ": " + title, cells[3].strip(),
+                        cells.length >= 5 ? cells[4].strip() : ""));
             } else if (part.equals("exercises") && first.startsWith("[")) {
                 Matcher m = LINK.matcher(first);
-                appendScenario(out, course, "#### " + (m.find() ? m.group(1) : first), first, cells[2].strip());
+                String name = m.find() ? m.group(1) : first;
+                rows.add(new Row(false, "", name, name, first, cells[2].strip()));
             }
+        }
+        return rows;
+    }
+
+    /** The contents table near the top: each lesson and exercise, what you see, and a link to its prompts below. */
+    static String index(List<Row> rows) {
+        StringBuilder out = new StringBuilder(INDEX_START).append('\n');
+        out.append("## Contents\n\n");
+        out.append("Each name links to its prompts further down, under [Lessons and exercises](#lessons-and-exercises).\n");
+        out.append("\n### Lessons\n\n| # | Lesson | What you see |\n|---|---|---|\n");
+        for (Row r : rows) {
+            if (r.lesson()) out.append("| ").append(r.number()).append(" | [").append(r.title()).append("](#").append(anchor(r.heading()))
+                    .append(") | ").append(r.whatYouSee()).append(" |\n");
+        }
+        out.append("\n### Exercises\n\n| Exercise | What you see |\n|---|---|\n");
+        for (Row r : rows) {
+            if (!r.lesson()) out.append("| [").append(r.title()).append("](#").append(anchor(r.heading())).append(") | ")
+                    .append(r.whatYouSee()).append(" |\n");
+        }
+        return out.append(INDEX_END).toString();
+    }
+
+    /** GitHub's anchor for a heading: lower case, letters, digits, spaces as hyphens, hyphens and underscores kept. */
+    static String anchor(String heading) {
+        StringBuilder a = new StringBuilder();
+        for (char c : heading.toLowerCase(java.util.Locale.ROOT).toCharArray()) {
+            if (Character.isLetterOrDigit(c) || c == '-' || c == '_') a.append(c);
+            else if (c == ' ') a.append('-');
+        }
+        return a.toString();
+    }
+
+    static String section(Path course, List<Row> rows) throws IOException {
+        StringBuilder out = new StringBuilder();
+        out.append(START).append('\n');
+        out.append("## Lessons and exercises\n\n");
+        out.append("Written by `tools/CourseReadme.java` in the course prep kit from [COURSE.md](COURSE.md) and `prompts/`:\n");
+        out.append("change those, not this section. Paste a prompt into Claude Code in IntelliJ IDEA's terminal, with the\n");
+        out.append("demos project open. Each scenario has two prompts that differ only in the last sentence: **Debug** only\n");
+        out.append("investigates; **Fix and verify** also changes the code and shows that it works.\n");
+        boolean lessonsDone = false, exercisesDone = false;
+        for (Row r : rows) {
+            if (r.lesson() && !lessonsDone) {
+                out.append("\n### Lessons\n");
+                lessonsDone = true;
+            }
+            if (!r.lesson() && !exercisesDone) {
+                out.append("\n### Exercises\n");
+                exercisesDone = true;
+            }
+            appendScenario(out, course, "#### " + r.heading(), r.scenarioCell(), r.whatYouSee());
         }
         out.append(END);
         return out.toString();
