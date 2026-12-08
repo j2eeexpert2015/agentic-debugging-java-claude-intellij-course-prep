@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 public class RunSummary {
 
     private static final String HEADER = "prompt,run,started,finished,run_took,cost_usd,cost_debug_usd,cost_fix_usd,turns,"
-            + "agent_ms,files_changed,problem_gone,other_tests,browser_test,report";
+            + "agent_ms,files_changed,problem_gone,fix_complete,other_tests,browser_test,report";
 
     public static void main(String[] args) throws Exception {
         Map<String, String> a = new LinkedHashMap<>();
@@ -79,7 +79,8 @@ public class RunSummary {
 
         List<String> row = List.of(a.get("--name"), a.get("--run"), a.get("--started").strip(), a.get("--finished").strip(),
                 took(a.get("--started"), a.get("--finished")), cost, costDebug, costFix, turns, agentMs,
-                String.join(" ", changed), verified.getOrDefault("problemGone", "-"), verified.getOrDefault("otherTests", "-"),
+                String.join(" ", changed), verified.getOrDefault("problemGone", "-"), verified.getOrDefault("fixComplete", "-"),
+                verified.getOrDefault("otherTests", "-"),
                 verified.getOrDefault("browserTest", "-"), report);
         Path csv = out.resolve("summary.csv");
         StringBuilder line = new StringBuilder();

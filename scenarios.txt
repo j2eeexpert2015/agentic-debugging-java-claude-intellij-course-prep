@@ -36,3 +36,5 @@ membership-tier;backoffice;MembershipTierScenarioCheckTest;
 delivery-note-not-saved;backoffice;DeliveryNoteScenarioCheckTest;
 stock-after-quantity-change;backoffice;QuantityChangeScenarioCheckTest;
 order-confirmation-fails;backoffice;ConfirmOrderScenarioCheckTest;
+discount-batch-open;debugging-lab;DiscountBatchScenarioCheckTest;
+transaction-import-open;debugging-lab;TransactionImportScenarioCheckTest;

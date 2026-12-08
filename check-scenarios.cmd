@@ -4,6 +4,10 @@ rem
 rem   check-scenarios.cmd            the scenario checks (tag scenario-check): all should PASS
 rem   check-scenarios.cmd browser    also the browser tests of the scenarios' symptoms with Playwright: all should FAIL
 rem
+rem It also runs the fix checks (tag fix-check, the complete correct behaviour): on the code as it is, each one must
+rem have at least one failing test, which shows it tests the problem. check-solutions.cmd shows that they pass with
+rem the course's solutions.
+rem
 rem The tests in checks\ are copied into the application only while they run, and removed afterwards, so
 rem Claude Code never finds them there. Stop ShopFlow before running this.
 
@@ -16,6 +20,7 @@ if not exist "%APP%\pom.xml" (
   exit /b 1
 )
 set "CHECKS=%HERE%checks"
+if defined JAVA_HOME (set "JAVA=%JAVA_HOME%\bin\java") else (set "JAVA=java")
 
 echo Copying the checks into the application...
 xcopy "%CHECKS%" "%APP%" /E /I /Y /Q >nul
@@ -26,6 +31,12 @@ echo === Scenario checks (expected: all pass) ===
 rem clean first: classes compiled from an earlier change (a fix run) would otherwise run instead of the code as it is
 call mvnw.cmd -q -pl shopflow,debugging-lab,backoffice clean verify -Dgroups=scenario-check
 set "UNIT=!errorlevel!"
+
+echo.
+echo === Fix checks on the code as it is (expected: each one has a failing test) ===
+call mvnw.cmd -q -pl shopflow,debugging-lab,backoffice verify -Dgroups=fix-check -Dmaven.test.failure.ignore=true -Dsurefire.failIfNoSpecifiedTests=false
+"%JAVA%" "%HERE%tools\FixChecks.java" --app "%APP%" --modules shopflow,debugging-lab,backoffice --expect fail
+set "FIXC=!errorlevel!"
 
 set "BROWSER=skipped"
 if /i "%~1"=="browser" (
@@ -57,5 +68,7 @@ if "!LEFT!"=="0" echo All checks removed from the application.
 
 echo.
 if "!UNIT!"=="0" (echo Scenario checks: all passed, every problem reproduces.) else (echo Scenario checks: FAILED, a scenario's problem no longer reproduces. See the failures above.)
+if "!FIXC!"=="0" (echo Fix checks: each one fails on the code as it is, as expected.) else (echo Fix checks: NOT AS EXPECTED, see the list above.)
 echo Browser: !BROWSER!
-exit /b !UNIT!
+if not "!UNIT!"=="0" exit /b !UNIT!
+exit /b !FIXC!

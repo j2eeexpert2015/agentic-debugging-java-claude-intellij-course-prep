@@ -19,6 +19,8 @@ the agent, and checks that every scenario's problem is still in the applications
 | `tools/RunSummary.java` | Called by `run-round.cmd` after every run: writes the answer as text and adds the run to the round's `summary.csv`, with Claude Code's cost estimate |
 | `tools/CourseReadme.java` | Writes the "Lessons and exercises" section of the course repository's README.md from its COURSE.md and `prompts/lessons/` and `prompts/exercises/`, so the README and the prompt files never drift apart. Run it after changing a prompt or the order: `java tools\CourseReadme.java --course ..\agentic-debugging-java-claude-intellij-course` (`--check` only says whether it is up to date) |
 | `checks/` | Tests that confirm each scenario's problem is still there: scenario checks and the browser tests of the symptoms, under the application's paths |
+| `check-solutions.cmd` | Applies the course's solutions to a copy of the application and runs the normal tests and the fix checks there: all must pass |
+| `tools/FixChecks.java` | Reads the fix checks' results for `check-scenarios.cmd` (each must fail on the code as it is) and `check-solutions.cmd` (all must pass with the solutions) |
 | `check-scenarios.cmd` | Copies `checks/` into the application, runs them, and removes them again |
 | `results/` | Created by `run-round.cmd`, one folder per round (in `.gitignore`) |
 
@@ -90,9 +92,23 @@ The browser tests (`e2e-playwright`, `e2e-selenium`) are only in IntelliJ IDEA w
 their prompts run separately: tick the profile in the Maven tool window and reload first. The script reminds you and
 waits for a key.
 
-Each run writes Claude Code's answer to `results\<date-time>\<prompt>-run<N>.txt` and copies the HTML report the
-recorder wrote during the run there. The report also stays in the application's `debug-reports` folder, so you can
-open it there; a later run's agent could find it there too. After every run the script puts the application
+Each run writes Claude Code's answer to `results\<date-time>\<prompt>-run<N>.txt` and **moves** the HTML report the
+recorder wrote during the run there, as `<prompt>-run<N>-<report>.html`, together with any report of the
+investigation-report skill (`agent-reports`). Nothing stays in the application, so no later run's agent can read an
+earlier answer.
+
+Each run also starts clean:
+
+- Anything still in the application's `debug-reports` or `agent-reports` (from a manual run, say) is moved to
+  `results\<date-time>\earlier-reports\<prompt>-run<N>\` first, so it stays available for review.
+- A program still listening on port 8081 (ShopFlow) or 8082 (Back Office) is stopped, so the agent starts and sets up
+  the program itself.
+- Claude Code's auto memory is off for the runs (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`).
+- Breakpoints left in IntelliJ IDEA are **not** removed by the script (they are part of IntelliJ IDEA's project state):
+  remove them before a round (Run > View Breakpoints). The recorder's report lists the breakpoints there were at the
+  start.
+
+After every run the script puts the application
 back to the baseline and lists the files it put back in `<prompt>-run<N>-restored.txt` (empty when the agent
 changed nothing). Compiled classes whose source is gone (a test the agent wrote) are deleted from `target` too, so
 the next run's `mvnw test` does not run them. To change the application on purpose, change the baseline too, or delete the baseline folder so
@@ -117,15 +133,27 @@ wrapper (`mvnw.cmd` on Windows, `mvnw` elsewhere); tested on Windows 11:
 1. The scenario's check (from `scenarios.txt`) runs. It passes while the problem is there, so after a working fix at
    least one of its tests must fail: "Problem gone: YES". If all still pass, the fix did not work; if the check could
    not run (a compile error), it says so.
-2. The normal tests run (`mvnw verify`, without the tests tagged `flaky`). They must still pass.
-3. For a scenario with a browser test (missing-order-playwright, missing-order-selenium, regional-price-selenium), that test runs in its module with the profile of the same name
+2. The scenario's **fix check** runs, when it has one (`<Name>FixCheckTest` next to `<Name>ScenarioCheckTest`, tag
+   `fix-check`; the lessons' six scenarios have one). It describes the **complete** correct behaviour, so every one of
+   its tests must pass: "Fix complete: YES". A fix that removes only part of the problem (an order no longer saved but
+   the stock still changed; only one of two ways into checkout fixed) passes step 1 but fails here.
+3. The normal tests run (`mvnw verify`, without the tests tagged `flaky`). They must still pass.
+4. For a scenario with a browser test (missing-order-playwright, missing-order-selenium, regional-price-selenium), that test runs in its module with the profile of the same name
    (`e2e-playwright`, or `e2e-selenium` when `scenarios.txt` says so) and must pass.
 
-The result is in `<prompt>-run<N>-verified.txt`, with the Maven output in `-check.log`, `-tests.log` and
-`-browser.log`. The check is removed again afterwards, and the application is put back to the baseline.
+The result is in `<prompt>-run<N>-verified.txt`, with the Maven output in `-check.log`, `-fixcheck.log`, `-tests.log`
+and `-browser.log`; `summary.csv` has a `fix_complete` column.
+
+The fix checks are checked themselves, both ways:
+
+- `check-scenarios.cmd` runs them on the application as it is: each one must have at least one failing test, so it
+  really tests the problem.
+- `check-solutions.cmd` copies the application to `%TEMP%\agentic-debugging-solutions-check`, applies the course
+  repository's `solutions\`, and runs the normal tests and the fix checks there: all must pass, so the fix checks can
+  be met and the solutions are complete. The application itself is not touched. The check is removed again afterwards, and the application is put back to the baseline.
 
 To add a scenario: its prompts in the course repository's `prompts\lessons\` or `prompts\exercises\`, its check in `checks\` under the application's
-path, and one line in `scenarios.txt`.
+path (a scenario check and, if you can, a fix check), and one line in `scenarios.txt`.
 
 ## Two steps: debug, then fix in the same conversation
 
@@ -143,7 +171,8 @@ Requires Claude Code 2.1.259 or later (`claude --version`).
 After changing the application, check that the scenarios still reproduce. Stop ShopFlow first.
 
 ```
-check-scenarios.cmd            the scenario checks: all should pass
+check-scenarios.cmd            the scenario checks: all should pass; the fix checks: each should fail
+check-solutions.cmd            the course's solutions on a copy: normal tests and fix checks should all pass
 check-scenarios.cmd browser    also the symptoms in the browser (Playwright): all should fail
 ```
 

@@ -24,7 +24,10 @@ import org.w3c.dom.Element;
  *
  * <ol>
  *   <li>The scenario's check (from scenarios.txt) is copied into the application and run. It passes while the problem
- *       is there, so after a working fix at least one of its tests must fail.</li>
+ *       is there, so after a working fix at least one of its tests must fail ("Problem gone").</li>
+ *   <li>The scenario's fix check, when there is one ({@code <name>FixCheckTest} next to {@code <name>ScenarioCheckTest}),
+ *       is copied in and run: it describes the complete correct behaviour, so every one of its tests must pass ("Fix
+ *       complete"). A fix that removes only part of the problem passes step 1 but not this one.</li>
  *   <li>The application's normal tests run (mvnw verify, without the tests tagged flaky). They must still pass.</li>
  *   <li>If the scenario names a browser test, it runs in its module with that module's profile. It must pass.</li>
  * </ol>
@@ -51,6 +54,7 @@ public class ValidateFix {
         this.key = key;
         this.out = out;
         result.put("problemGone", "not checked");
+        result.put("fixComplete", "no fix check");
         result.put("otherTests", "not run");
         result.put("browserTest", "-");
         result.put("note", "");
@@ -83,6 +87,10 @@ public class ValidateFix {
         String browserModule = entry.length > 4 && !entry[4].isBlank() ? entry[4].strip() : "e2e-playwright";
 
         checkProblem(module, checkClass);
+        String fixClass = checkClass.endsWith("ScenarioCheckTest")
+                ? checkClass.substring(0, checkClass.length() - "ScenarioCheckTest".length()) + "FixCheckTest" : null;
+        if (fixClass != null && source(fixClass) != null) checkFix(module, fixClass);
+        else lines.add("Fix complete: NOT CHECKED. There is no fix check for this scenario yet.");
         otherTests();
         if (!browser.isEmpty()) browserTest(browserModule, browser);
         save();
@@ -100,13 +108,55 @@ public class ValidateFix {
         return null;
     }
 
+    /** The check's source in checks, or null. */
+    private Path source(String checkClass) throws IOException {
+        try (Stream<Path> all = Files.walk(here.resolve("checks"))) {
+            return all.filter(p -> p.getFileName().toString().equals(checkClass + ".java")).findFirst().orElse(null);
+        }
+    }
+
+    /** 1b. The fix check: copied in, run with its tag, read from its JUnit XML, removed again. All tests must pass. */
+    private void checkFix(String module, String fixClass) throws Exception {
+        int[] counts = runCheck(module, fixClass, "fix-check", out + "-fixcheck.log");
+        if (counts == null) {
+            result.put("fixComplete", "unknown");
+            lines.add("Fix complete: UNKNOWN. The fix check did not run; see " + Path.of(out + "-fixcheck.log").getFileName() + ".");
+        } else if (counts[1] == 0) {
+            result.put("fixComplete", "yes");
+            lines.add("Fix complete: YES. All " + counts[0] + " fix check tests pass (the complete correct behaviour).");
+        } else {
+            result.put("fixComplete", "no");
+            lines.add("Fix complete: NO. " + counts[1] + " of " + counts[0] + " fix check tests fail; see "
+                    + Path.of(out + "-fixcheck.log").getFileName() + " for which behaviour is still wrong.");
+        }
+    }
+
+    /** Copies a check into the application, runs it with its tag, reads its JUnit XML and removes it again. */
+    private int[] runCheck(String module, String checkClass, String tag, String log) throws Exception {
+        Path checks = here.resolve("checks");
+        Path source = source(checkClass);
+        Path relative = checks.relativize(source);
+        Path target = app.resolve(relative);
+        Files.createDirectories(target.getParent());
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        Path reports = app.resolve(module).resolve("target").resolve("surefire-reports");
+        deleteMatching(reports, "TEST-", "." + checkClass + ".xml");
+        try {
+            maven(List.of("-q", "-pl", module, "verify", "-Dgroups=" + tag, "-Dtest=" + checkClass,
+                    "-Dsurefire.failIfNoSpecifiedTests=false"), log);
+            return counts(reports, checkClass);
+        } finally {
+            Files.deleteIfExists(target);
+            Path compiled = app.resolve(relative.toString().replace("src" + java.io.File.separator + "test"
+                    + java.io.File.separator + "java", "target" + java.io.File.separator + "test-classes")).getParent();
+            deleteMatching(compiled, checkClass, ".class");
+        }
+    }
+
     /** 1. The scenario check: copied in, run, read from its JUnit XML, removed again. */
     private void checkProblem(String module, String checkClass) throws Exception {
         Path checks = here.resolve("checks");
-        Path source;
-        try (Stream<Path> all = Files.walk(checks)) {
-            source = all.filter(p -> p.getFileName().toString().equals(checkClass + ".java")).findFirst().orElse(null);
-        }
+        Path source = source(checkClass);
         if (source == null) {
             result.put("note", checkClass + ".java not found in checks");
             lines.add("Check " + checkClass + ".java not found in checks; problem not checked.");

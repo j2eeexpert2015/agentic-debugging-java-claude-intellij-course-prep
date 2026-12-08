@@ -46,8 +46,10 @@ rem     the baseline; if they differ, the application as it was is copied to the
 rem     back, so every run starts from the same code (no git needed).
 rem
 rem Each run: Claude Code's answer goes to results\<date-time>\<prompt>-run<N>.txt, and the HTML report the
-rem recorder wrote during the run is copied there; it also stays in the application's debug-reports folder, so you
-rem can open it there as well.
+rem recorder wrote during the run is moved there (named <prompt>-run<N>-<report>.html), out of the application, so no
+rem later run can read it. Before each run, anything still in the application's debug-reports and agent-reports
+rem folders is moved to results\<date-time>\earlier-reports, and a program still listening on port 8081 or 8082 is
+rem stopped, so every run starts clean.
 rem A prompt whose file name ends in -fix may change code (Edit, Write). After its run, tools\ValidateFix.java checks
 rem the fix independently of the agent (the scenario's check from scenarios.txt, the normal tests, and its browser test
 rem if it has one) and writes <prompt>-run<N>-verified.txt. After every run the application is put
@@ -227,8 +229,12 @@ if errorlevel 1 (
 )
 rem Compiled classes left from earlier runs whose source is gone (also after an interrupted round)
 "%JAVA%" "%HERE%tools\CleanStaleClasses.java" --app "%APP%"
-rem The reports already there, so that only a report written during this run is copied to the results
-dir /b "%APP%\debug-reports\*.html" > "%OUT%\reports-before.txt" 2>nul
+rem No run may read an earlier run's report (it names the cause and the fix): reports still in the application are
+rem moved out to the results first, so they stay available for review
+call :moveold "%NAME%-run%1"
+rem No run may start with a program left running (it would find it already started, and its state): a program still
+rem listening on ShopFlow's or the Back Office's port is stopped
+call :freeports
 set "STARTED=%TIME%"
 echo [%STARTED%] %NAME%, run %1 of %RUNS% ...
 pushd "%APP%"
@@ -319,11 +325,31 @@ rem classes compiled from the agent's change would stay, because the files put b
 exit /b 0
 
 :report
-rem The reports written during this run (not in the list taken before it) are copied to the results; they also stay
-rem in debug-reports. Two-step runs write one report for both answers.
-if not exist "%APP%\debug-reports\*.html" exit /b 0
-for /f "delims=" %%r in ('dir /b /o-d "%APP%\debug-reports\*.html"') do (
-  findstr /x /l /c:"%%r" "%OUT%\reports-before.txt" >nul || copy /y "%APP%\debug-reports\%%r" "%OUT%\%~1-%%r" >nul
+rem The reports written during this run are moved to the results, named after the prompt and run, so the next run
+rem can't read them: the recorder's (debug-reports) and those of the investigation-report skill (agent-reports).
+rem The folders are emptied before each run, so everything in them now is from this run. Two-step runs write one
+rem report for both answers.
+for %%d in (debug-reports agent-reports) do if exist "%APP%\%%d\*.html" (
+  for /f "delims=" %%r in ('dir /b "%APP%\%%d\*.html"') do move /y "%APP%\%%d\%%r" "%OUT%\%~1-%%r" >nul
 )
-del "%OUT%\reports-before.txt" 2>nul
+exit /b 0
+
+:moveold
+rem Anything left in debug-reports or agent-reports (an earlier round, a manual run) goes to results\<round>\earlier-reports
+for %%d in (debug-reports agent-reports) do (
+  dir /b "%APP%\%%d" 2>nul | findstr "." >nul && (
+    robocopy "%APP%\%%d" "%OUT%\earlier-reports\%~1\%%d" /E /MOVE /NJH /NJS /NDL /NFL /NP >nul
+    mkdir "%APP%\%%d" 2>nul
+    echo   Moved earlier files out of %%d to %OUT%\earlier-reports\%~1\%%d, so this run can't read them.
+  )
+)
+exit /b 0
+
+:freeports
+rem ShopFlow 8081, Back Office 8082
+for /f "usebackq tokens=1,2" %%p in (`powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort 8081,8082 -ErrorAction SilentlyContinue | ForEach-Object { '' + $_.LocalPort + ' ' + $_.OwningProcess }"`) do (
+  echo   Port %%p was still in use ^(process %%q, left from before^): stopping it so this run starts clean.
+  powershell -NoProfile -Command "Stop-Process -Id %%q -Force -ErrorAction SilentlyContinue"
+)
+exit /b 0
 exit /b 0
