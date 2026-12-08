@@ -17,7 +17,7 @@ the agent, and checks that every scenario's problem is still in the applications
 | `tools/ValidateFix.java` | Called by `run-round.cmd` after a fix run: checks the fix independently of the agent. Plain Java (JDK 21 or later), no PowerShell |
 | `tools/CleanStaleClasses.java` | Called by `run-round.cmd` before and after every run: deletes compiled classes in `target` whose source file is gone (a test the agent wrote that the script put back), deletes the compiled classes of every module with files put back from the baseline (so the agent's fix is compiled away), and empties `target/surefire-reports` and `target/failsafe-reports`, so each run sees only its own test reports |
 | `tools/RunSummary.java` | Called by `run-round.cmd` after every run: writes the answer as text and adds the run to the round's `summary.csv`, with Claude Code's cost estimate |
-| `tools/CourseReadme.java` | Writes the "Lessons and prompts" section of the course repository's README.md from its COURSE.md and `prompts/`, so the README and the prompt files never drift apart. Run it after changing a prompt or the lesson order: `java tools\CourseReadme.java --course ..\agentic-debugging-java-claude-intellij-course` (`--check` only says whether it is up to date) |
+| `tools/CourseReadme.java` | Writes the "Lessons and exercises" section of the course repository's README.md from its COURSE.md and `prompts/lessons/` and `prompts/exercises/`, so the README and the prompt files never drift apart. Run it after changing a prompt or the order: `java tools\CourseReadme.java --course ..\agentic-debugging-java-claude-intellij-course` (`--check` only says whether it is up to date) |
 | `checks/` | Tests that confirm each scenario's problem is still there: scenario checks and the browser tests of the symptoms, under the application's paths |
 | `check-scenarios.cmd` | Copies `checks/` into the application, runs them, and removes them again |
 | `results/` | Created by `run-round.cmd`, one folder per round (in `.gitignore`) |
@@ -69,6 +69,9 @@ run-round.cmd 1 twostep                 debugging, then the fix as a follow-up i
 run-round.cmd 1 twostep failed-order    the same for failed-order only
 run-round.cmd 1 e2e                     the browser-test prompts (-playwright and -selenium in the name)
 run-round.cmd 1 e2e-debug               the browser-test prompts, debugging only
+run-round.cmd 1 fix lessons             the lessons' fix prompts (prompts\lessons\; not lesson 7, a browser test)
+run-round.cmd 1 e2e lessons             the lessons' browser-test prompts (lesson 7)
+run-round.cmd 1 fix exercises           the exercises' fix prompts
 ```
 
 Runs use Haiku (`claude-haiku-5-5`) and stop after 120 turns per Claude Code call (`MAX_TURNS` changes it; the fix runs
@@ -121,7 +124,7 @@ wrapper (`mvnw.cmd` on Windows, `mvnw` elsewhere); tested on Windows 11:
 The result is in `<prompt>-run<N>-verified.txt`, with the Maven output in `-check.log`, `-tests.log` and
 `-browser.log`. The check is removed again afterwards, and the application is put back to the baseline.
 
-To add a scenario: its prompts in the course repository's `prompts\`, its check in `checks\` under the application's
+To add a scenario: its prompts in the course repository's `prompts\lessons\` or `prompts\exercises\`, its check in `checks\` under the application's
 path, and one line in `scenarios.txt`.
 
 ## Two steps: debug, then fix in the same conversation

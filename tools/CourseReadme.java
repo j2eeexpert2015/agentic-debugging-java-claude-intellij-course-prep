@@ -10,25 +10,27 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Writes the "Lessons and prompts" section of the course repository's README.md from COURSE.md and the files in
- * prompts/, so the README and the prompt files never drift apart. Plain Java, no libraries:
+ * Writes the "Lessons and exercises" section of the course repository's README.md from COURSE.md and the prompt files,
+ * so the README and the prompt files never drift apart. Plain Java, no libraries:
  *
  * <pre>
  *   java tools/CourseReadme.java --course &lt;course repository folder&gt;           writes README.md
  *   java tools/CourseReadme.java --course &lt;course repository folder&gt; --check   only says whether it is up to date
  * </pre>
  *
- * The order and titles come from the tables in COURSE.md (one row per lesson, and the spare scenarios). A scenario
- * is a link to {@code lessons/<page>.md} whose text is the scenario's name; its prompts are
- * {@code prompts/<scenario>-debug.txt} and {@code prompts/<scenario>-fix.txt}. A prompt file may be wrapped over
- * several lines: they are joined with spaces, as run-round.cmd does. The section sits between the lines
- * {@code <!-- lessons:start -->} and {@code <!-- lessons:end -->}; the rest of README.md is left as it is. Without
- * those lines, the section is added at the end.
+ * COURSE.md has two tables: under "## Lessons" one row per lesson (number, title, scenario link), under
+ * "## Exercises" one row per exercise (scenario link, what you see). A scenario is a link to {@code lessons/<page>.md}
+ * whose text is the scenario's name; its prompts are {@code <scenario>-debug.txt} and {@code <scenario>-fix.txt} in
+ * {@code prompts/lessons/} or {@code prompts/exercises/}. A prompt file may be wrapped over several lines: they are
+ * joined with spaces, as run-round.cmd does, and wrapped again at {@value #WIDTH} characters, so GitHub shows each
+ * prompt without a scroll bar. The section sits between the lines {@code <!-- lessons:start -->} and
+ * {@code <!-- lessons:end -->}; the rest of README.md is left as it is.
  */
 public final class CourseReadme {
 
     static final String START = "<!-- lessons:start -->";
     static final String END = "<!-- lessons:end -->";
+    static final int WIDTH = 76;
 
     private static final Pattern LINK = Pattern.compile("\\[([a-z0-9-]+)]\\((lessons/[a-z0-9-]+\\.md)\\)");
 
@@ -46,17 +48,15 @@ public final class CourseReadme {
             System.err.println("Usage: java tools/CourseReadme.java --course <course repository folder> [--check]");
             System.exit(2);
         }
-        String section = section(course);
         Path readme = course.resolve("README.md");
         String old = Files.readString(readme, StandardCharsets.UTF_8);
-        String updated;
         int s = old.indexOf(START);
         int e = old.indexOf(END);
-        if (s >= 0 && e > s) {
-            updated = old.substring(0, s) + section + old.substring(e + END.length());
-        } else {
-            updated = old.stripTrailing() + "\n\n" + section + "\n";
+        if (s < 0 || e < s) {
+            System.err.println("README.md has no " + START + " ... " + END + " lines; add them where the section goes.");
+            System.exit(2);
         }
+        String updated = old.substring(0, s) + section(course) + old.substring(e + END.length());
         if (check) {
             System.out.println(updated.equals(old) ? "README.md is up to date." : "README.md is out of date: run without --check.");
             System.exit(updated.equals(old) ? 0 : 1);
@@ -65,44 +65,43 @@ public final class CourseReadme {
             System.out.println("README.md was already up to date.");
         } else {
             Files.writeString(readme, updated, StandardCharsets.UTF_8);
-            System.out.println("README.md updated: lessons and prompts from COURSE.md and prompts/.");
+            System.out.println("README.md updated: lessons and exercises from COURSE.md and prompts/.");
         }
     }
 
     static String section(Path course) throws IOException {
         StringBuilder out = new StringBuilder();
         out.append(START).append('\n');
-        out.append("## Lessons and prompts\n\n");
+        out.append("## Lessons and exercises\n\n");
         out.append("Written by `tools/CourseReadme.java` in the course prep kit from [COURSE.md](COURSE.md) and `prompts/`:\n");
         out.append("change those, not this section. Paste a prompt into Claude Code in IntelliJ IDEA's terminal, with the\n");
-        out.append("demos project open. **Debug** prompts only investigate; **Fix** prompts also change the code and show that it\n");
-        out.append("works.\n");
-        boolean spare = false;
+        out.append("demos project open. Each scenario has two prompts that differ only in the last sentence: **Debug** only\n");
+        out.append("investigates; **Fix and verify** also changes the code and shows that it works.\n");
+        String part = "";
         for (String line : Files.readAllLines(course.resolve("COURSE.md"), StandardCharsets.UTF_8)) {
             if (line.startsWith("## ")) {
-                spare = line.toLowerCase().contains("spare");
-                out.append("\n#").append(line).append('\n');
+                part = line.substring(3).strip().toLowerCase();
+                if (part.equals("lessons") || part.equals("exercises")) {
+                    out.append("\n### ").append(line.substring(3).strip()).append('\n');
+                }
                 continue;
             }
-            if (!line.startsWith("|") || line.startsWith("|---") || line.startsWith("| Lesson") || line.startsWith("| Scenario")) {
-                continue;
-            }
+            if (!line.startsWith("|") || line.startsWith("|---")) continue;
             String[] cells = line.split("\\|");
-            if (cells.length < 4) continue;
+            if (cells.length < 3) continue;
             String first = cells[1].strip();
-            String second = cells[2].strip();
-            String third = cells[3].strip();
-            if (spare) {
-                appendScenarios(out, course, "#### " + plain(first), first, second);
-            } else {
-                appendScenarios(out, course, "#### Lesson " + first + ": " + second, third, null);
+            if (part.equals("lessons") && first.matches("[0-9]+") && cells.length >= 4) {
+                appendScenario(out, course, "#### Lesson " + first + ": " + cells[2].strip(), cells[3].strip(), null);
+            } else if (part.equals("exercises") && first.startsWith("[")) {
+                Matcher m = LINK.matcher(first);
+                appendScenario(out, course, "#### " + (m.find() ? m.group(1) : first), first, cells[2].strip());
             }
         }
         out.append(END);
         return out.toString();
     }
 
-    private static void appendScenarios(StringBuilder out, Path course, String heading, String cell, String note)
+    private static void appendScenario(StringBuilder out, Path course, String heading, String cell, String whatYouSee)
             throws IOException {
         out.append('\n').append(heading).append("\n\n");
         Set<String> scenarios = new LinkedHashSet<>();
@@ -111,28 +110,45 @@ public final class CourseReadme {
         while (m.find()) {
             if (scenarios.add(m.group(1))) pages.add("[" + m.group(1) + "](" + m.group(2) + ")");
         }
-        if (scenarios.isEmpty()) {
-            out.append(cell.equals("—") ? "No prompt of its own." : cell).append('\n');
-            return;
-        }
-        out.append("Scenario: ").append(String.join(", ", pages));
-        String rest = LINK.matcher(cell).replaceAll("").replaceAll("^[ ,]+|[ ,]+$", "").strip();
-        if (!rest.isEmpty()) out.append(" ").append(rest);
-        if (note != null && !note.isBlank()) out.append(". Practises: ").append(note);
+        out.append("Scenario: ").append(pages.isEmpty() ? cell : String.join(", ", pages));
+        if (whatYouSee != null && !whatYouSee.isBlank()) out.append(". What you see: ").append(whatYouSee);
         out.append('\n');
         for (String scenario : scenarios) {
             for (String kind : new String[]{"debug", "fix"}) {
-                Path file = course.resolve("prompts").resolve(scenario + "-" + kind + ".txt");
-                if (!Files.isRegularFile(file)) continue;
+                Path file = find(course, scenario + "-" + kind + ".txt");
+                if (file == null) continue;
                 String prompt = String.join(" ", Files.readAllLines(file, StandardCharsets.UTF_8)).replaceAll("\\s+", " ").strip();
-                out.append("\n**").append(kind.equals("debug") ? "Debug" : "Fix").append("** (`prompts/")
-                        .append(file.getFileName()).append("`):\n\n```text\n").append(prompt).append("\n```\n");
+                out.append("\n**").append(kind.equals("debug") ? "Debug" : "Fix and verify").append("** (`")
+                        .append(course.relativize(file).toString().replace('\\', '/')).append("`):\n\n```text\n")
+                        .append(wrap(prompt)).append("\n```\n");
             }
         }
     }
 
-    private static String plain(String markdownLink) {
-        Matcher m = LINK.matcher(markdownLink);
-        return m.find() ? m.group(1) : markdownLink;
+    /** The prompt file in prompts/lessons/ or prompts/exercises/, or null. */
+    private static Path find(Path course, String name) {
+        for (String folder : new String[]{"lessons", "exercises"}) {
+            Path file = course.resolve("prompts").resolve(folder).resolve(name);
+            if (Files.isRegularFile(file)) return file;
+        }
+        return null;
+    }
+
+    /** Breaks a prompt into lines of at most WIDTH characters, at spaces. Claude Code takes the pasted lines as one prompt. */
+    static String wrap(String text) {
+        StringBuilder out = new StringBuilder();
+        int lineLength = 0;
+        for (String word : text.split(" ")) {
+            if (lineLength > 0 && lineLength + 1 + word.length() > WIDTH) {
+                out.append('\n');
+                lineLength = 0;
+            } else if (lineLength > 0) {
+                out.append(' ');
+                lineLength++;
+            }
+            out.append(word);
+            lineLength += word.length();
+        }
+        return out.toString();
     }
 }

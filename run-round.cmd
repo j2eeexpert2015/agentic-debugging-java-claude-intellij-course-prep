@@ -1,8 +1,9 @@
 @echo off
 rem Runs the course prompts against the demo application with Claude Code, one after another, without typing.
 rem
-rem The prompts are in the course repository next to this folder (..\agentic-debugging-java-claude-intellij-course\prompts;
-rem COURSE_DIR changes it). Names: <scenario>-debug.txt (debugging only) and <scenario>-fix.txt (fix and verify).
+rem The prompts are in the course repository next to this folder (..\agentic-debugging-java-claude-intellij-course;
+rem COURSE_DIR changes it): prompts\lessons\ for the lessons, prompts\exercises\ for the exercises. Names:
+rem <scenario>-debug.txt (debugging only) and <scenario>-fix.txt (fix and verify).
 rem Prompts with -playwright or -selenium in the name need the browser tests.
 rem
 rem Debugging only is the default; fix and verify runs only when asked for (Ayan, 7 Dec 18:11).
@@ -17,6 +18,11 @@ rem   run-round.cmd 1 twostep                    debugging first, then in the sa
 rem   run-round.cmd 1 twostep failed-order       the same for failed-order only
 rem   run-round.cmd 1 e2e                        the browser-test prompts, debugging and fix
 rem   run-round.cmd 1 e2e-debug                  the browser-test prompts, debugging only
+rem
+rem The word lessons or exercises in place of a scenario takes only that folder's prompts, for example
+rem   run-round.cmd 1 fix lessons                the lessons' fix prompts (lesson 7 is a browser test: see the next line)
+rem   run-round.cmd 1 e2e lessons                the lessons' browser-test prompts (lesson 7)
+rem Without it, both folders are used.
 rem
 rem Prompts whose name starts with petclinic- need the Spring Petclinic copy, not the ShopFlow demos: they run only
 rem when APP_DIR points to a folder with "petclinic" in its name, for example
@@ -73,8 +79,8 @@ setlocal EnableExtensions
 set "HERE=%~dp0"
 if defined APP_DIR (set "APP=%APP_DIR%") else (set "APP=%HERE%..\agentic-debugging-java-claude-intellij-demos")
 if defined COURSE_DIR (set "COURSE=%COURSE_DIR%") else (set "COURSE=%HERE%..\agentic-debugging-java-claude-intellij-course")
-if not exist "%COURSE%\prompts\*.txt" (
-  echo The course prompts were not found in "%COURSE%\prompts".
+if not exist "%COURSE%\prompts\lessons\*.txt" (
+  echo The course prompts were not found in "%COURSE%\prompts\lessons".
   echo Set COURSE_DIR to the course repository's folder, for example: set COURSE_DIR=C:\agentic-lab\agentic-debugging-java-claude-intellij-course
   exit /b 1
 )
@@ -116,6 +122,10 @@ if /i "%FILTER%"=="e2e-debug" (set "MODE=e2e" & set "E2E_DEBUG=1" & set "FILTER=
 if /i "%FILTER%"=="e2e" (set "MODE=e2e" & set "FILTER=%~3")
 if /i "%FILTER%"=="fix" (set "MODE=fix" & set "FILTER=%~3")
 if /i "%FILTER%"=="debug" (set "MODE=debug" & set "FILTER=%~3")
+rem lessons or exercises: only that folder of prompts; otherwise both, with FILTER as the start of the scenario's name
+set "SETS=lessons exercises"
+if /i "%FILTER%"=="lessons" (set "SETS=lessons" & set "FILTER=")
+if /i "%FILTER%"=="exercises" (set "SETS=exercises" & set "FILTER=")
 rem The JDK that runs tools\ValidateFix.java: JAVA_HOME's when set, else java on the PATH
 rem The model: Haiku unless AGENT_MODEL names another (Ayan, 7 Dec 22:20: test runs with Haiku only from now on)
 if not defined AGENT_MODEL set "AGENT_MODEL=claude-haiku-5-5"
@@ -133,7 +143,7 @@ if defined AGENT_MODEL set "OUT=%HERE%results\%STAMP%-%AGENT_MODEL%"
 mkdir "%OUT%" 2>nul
 set "ABORT="
 
-for %%f in ("%COURSE%\prompts\%FILTER%*.txt") do if not defined ABORT call :lesson "%%~ff" "%%~nf"
+for %%s in (%SETS%) do for %%f in ("%COURSE%\prompts\%%s\%FILTER%*.txt") do if not defined ABORT call :lesson "%%~ff" "%%~nf"
 
 if defined ABORT (echo Stopped. Results so far are in %OUT%& exit /b 1)
 echo Done. Results are in %OUT%
