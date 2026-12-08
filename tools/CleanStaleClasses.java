@@ -13,7 +13,7 @@ import java.util.stream.Stream;
  * Classes with a source are left alone, so IntelliJ's and Maven's builds stay as they are. Plain Java, no libraries:
  *
  * <pre>
- *   java tools/CleanStaleClasses.java --app &lt;demo application folder&gt;
+ *   java tools/CleanStaleClasses.java --app &lt;demo application folder&gt; [--restored &lt;list of files put back&gt;]
  * </pre>
  *
  * In every {@code target} folder of a module (a folder next to {@code src}): {@code classes} is matched against
@@ -21,6 +21,12 @@ import java.util.stream.Stream;
  * {@code src/test/kotlin}. An inner class ({@code Outer$Inner.class}) belongs to its outer class's source. Prints one
  * line per deleted file; nothing when there is nothing to delete. It also empties {@code target/surefire-reports} and
  * {@code target/failsafe-reports}, so the next run sees only its own test reports.
+ *
+ * <p>With {@code --restored}, the list robocopy wrote of the files it put back from the baseline: for every module
+ * with a file in that list, {@code target/classes} and {@code target/test-classes} are deleted, so the next build
+ * compiles that module again. A file put back keeps the baseline's older date, while the class compiled from the
+ * agent's change is newer, so Maven would think the class is up to date and keep running the agent's fix (seen
+ * 8 Dec 2026: the failed-order check found the problem gone after a fix run had been put back).
  */
 public final class CleanStaleClasses {
 
@@ -29,11 +35,17 @@ public final class CleanStaleClasses {
 
     public static void main(String[] args) throws IOException {
         Path app = null;
-        for (int i = 0; i + 1 < args.length; i++) if ("--app".equals(args[i])) app = Path.of(args[i + 1]);
+        Path restored = null;
+        for (int i = 0; i + 1 < args.length; i++) {
+            if ("--app".equals(args[i])) app = Path.of(args[i + 1]);
+            if ("--restored".equals(args[i])) restored = Path.of(args[i + 1]);
+        }
         if (app == null || !Files.isDirectory(app)) {
-            System.err.println("Usage: java tools/CleanStaleClasses.java --app <demo application folder>");
+            System.err.println("Usage: java tools/CleanStaleClasses.java --app <demo application folder> [--restored <file>]");
             System.exit(2);
         }
+        app = app.toAbsolutePath().normalize();
+        if (restored != null && Files.isRegularFile(restored)) recompileRestored(app, restored);
         List<Path> modules = new ArrayList<>();
         try (Stream<Path> dirs = Files.walk(app, 4)) {
             dirs.filter(d -> d.getFileName() != null && "target".equals(d.getFileName().toString()) && Files.isDirectory(d)
@@ -52,6 +64,36 @@ public final class CleanStaleClasses {
             for (String folder : new String[]{"target/surefire-reports", "target/failsafe-reports"})
                 reports += deleteContents(module.resolve(folder));
         if (reports > 0) System.out.println("  Removed " + reports + " old test report file(s).");
+    }
+
+    /** Deletes the compiled classes of every module that has a file in robocopy's list of files put back. */
+    private static void recompileRestored(Path app, Path list) throws IOException {
+        String appText = app.toString().toLowerCase(java.util.Locale.ROOT);
+        java.util.Set<Path> modules = new java.util.TreeSet<>();
+        for (String line : Files.readAllLines(list, java.nio.charset.Charset.defaultCharset())) {
+            int at = line.toLowerCase(java.util.Locale.ROOT).indexOf(appText);
+            if (at < 0) continue;
+            String rest = line.substring(at + appText.length()).trim().replace('\\', '/');
+            while (rest.startsWith("/")) rest = rest.substring(1);
+            String[] parts = rest.split("/");
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].equals("src")) {
+                    modules.add(i == 0 ? app : app.resolve(String.join("/", java.util.Arrays.copyOfRange(parts, 0, i))));
+                    break;
+                }
+            }
+        }
+        for (Path module : modules) {
+            int count = 0;
+            for (String folder : new String[]{"target/classes", "target/test-classes"}) {
+                count += deleteContents(module.resolve(folder));
+            }
+            if (count > 0) {
+                Path name = app.relativize(module);
+                System.out.println("  Removed the compiled classes of " + (name.toString().isEmpty() ? "the application" : name)
+                        + " (files were put back from the baseline; the next build compiles them again).");
+            }
+        }
     }
 
     /** Deletes the files in a report folder (and its subfolders), keeping the folder. */

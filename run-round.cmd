@@ -201,10 +201,12 @@ rem and puts the baseline back, then runs: no stop, nothing lost (Ayan, 7 Dec 19
 call :clean
 if errorlevel 1 (
   echo   The demo application differed from its baseline. These files are put back from the baseline:
-  robocopy "%BASE%" "%APP%" /MIR /L %SKIP% /NJH /NJS /NDL /NP /NS /NC /FP
+  robocopy "%BASE%" "%APP%" /MIR /L %SKIP% /NJH /NJS /NDL /NP /NS /NC /FP > "%OUT%\demo-before-%NAME%-run%1-restored.txt"
+  type "%OUT%\demo-before-%NAME%-run%1-restored.txt"
   robocopy "%APP%" "%OUT%\demo-before-%NAME%-run%1" /E %SKIP% /NJH /NJS /NDL /NFL /NP >nul
   echo   A copy of the application as it was is in %OUT%\demo-before-%NAME%-run%1
   robocopy "%BASE%" "%APP%" /MIR %SKIP% /NJH /NJS /NDL /NFL /NP >nul
+  "%JAVA%" "%HERE%tools\CleanStaleClasses.java" --app "%APP%" --restored "%OUT%\demo-before-%NAME%-run%1-restored.txt"
   call :clean
 )
 if errorlevel 1 (
@@ -301,8 +303,9 @@ rem robocopy writes blank lines even when nothing was put back, so only a line w
 set "PUTBACK="
 findstr /r "[a-zA-Z]" "%OUT%\%~1-restored.txt" >nul && set "PUTBACK=1"
 if defined PUTBACK (echo   Files changed by this run were put back: see %~1-restored.txt) else (echo   No files changed by this run.)
-rem Compiled classes whose source was put back (a test the agent wrote) would still run in the next mvnw test
-"%JAVA%" "%HERE%tools\CleanStaleClasses.java" --app "%APP%"
+rem Compiled classes whose source was put back (a test the agent wrote) would still run in the next mvnw test, and
+rem classes compiled from the agent's change would stay, because the files put back keep their older date
+"%JAVA%" "%HERE%tools\CleanStaleClasses.java" --app "%APP%" --restored "%OUT%\%~1-restored.txt"
 exit /b 0
 
 :report

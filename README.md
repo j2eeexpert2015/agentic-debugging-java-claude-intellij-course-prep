@@ -15,7 +15,7 @@ the agent, and checks that every scenario's problem is still in the applications
 | `scenarios.txt` | Which check confirms each scenario's problem (one line per scenario), for the fix runs |
 | `followup/` | The follow-up asking for the fix, for `run-round.cmd 1 twostep`: one per scenario where the fix needs more words, `default.txt` for the rest |
 | `tools/ValidateFix.java` | Called by `run-round.cmd` after a fix run: checks the fix independently of the agent. Plain Java (JDK 21 or later), no PowerShell |
-| `tools/CleanStaleClasses.java` | Called by `run-round.cmd` before and after every run: deletes compiled classes in `target` whose source file is gone (a test the agent wrote that the script put back), and empties `target/surefire-reports` and `target/failsafe-reports`, so each run sees only its own test reports |
+| `tools/CleanStaleClasses.java` | Called by `run-round.cmd` before and after every run: deletes compiled classes in `target` whose source file is gone (a test the agent wrote that the script put back), deletes the compiled classes of every module with files put back from the baseline (so the agent's fix is compiled away), and empties `target/surefire-reports` and `target/failsafe-reports`, so each run sees only its own test reports |
 | `tools/RunSummary.java` | Called by `run-round.cmd` after every run: writes the answer as text and adds the run to the round's `summary.csv`, with Claude Code's cost estimate |
 | `checks/` | Tests that confirm each scenario's problem is still there: scenario checks and the browser tests of the symptoms, under the application's paths |
 | `check-scenarios.cmd` | Copies `checks/` into the application, runs them, and removes them again |

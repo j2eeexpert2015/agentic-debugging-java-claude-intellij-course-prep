@@ -23,14 +23,15 @@ xcopy "%CHECKS%" "%APP%" /E /I /Y /Q >nul
 pushd "%APP%"
 echo.
 echo === Scenario checks (expected: all pass) ===
-call mvnw.cmd -q -pl shopflow,debugging-lab verify -Dgroups=scenario-check
+rem clean first: classes compiled from an earlier change (a fix run) would otherwise run instead of the code as it is
+call mvnw.cmd -q -pl shopflow,debugging-lab clean verify -Dgroups=scenario-check
 set "UNIT=!errorlevel!"
 
 set "BROWSER=skipped"
 if /i "%~1"=="browser" (
   echo.
   echo === Lesson symptoms in the browser, Playwright ^(expected: all fail^) ===
-  call mvnw.cmd -pl e2e-playwright -am verify -Pe2e-playwright -De2e.areas=lesson-symptoms -Dmaven.test.failure.ignore=true
+  call mvnw.cmd -pl e2e-playwright -am clean verify -Pe2e-playwright -De2e.areas=lesson-symptoms -Dmaven.test.failure.ignore=true
   set "BROWSER=see the e2e-playwright Tests run line above: Failures plus Errors should equal Tests run"
 )
 popd
