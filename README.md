@@ -12,18 +12,21 @@ the agent, and checks that every scenario's problem is still in the applications
 | Folder or file | What it is |
 |---|---|
 | `run-round.cmd` | Runs the course prompts one after another with Claude Code and collects the answers, reports and costs |
+| `run-lesson.cmd` | Runs one prompt (one lesson or exercise, debug or fix) and says at every step what it does: the prompt, the checks before the run, the cost, whether a program was left running or files changed, the timeline and the answer. It changes nothing on its own |
 | `scenarios.txt` | Which check confirms each scenario's problem (one line per scenario), for the fix runs |
 | `followup/` | The follow-up asking for the fix, for `run-round.cmd 1 twostep`: one per scenario where the fix needs more words, `default.txt` for the rest |
 | `tools/ValidateFix.java` | Called by `run-round.cmd` after a fix run: checks the fix independently of the agent. Plain Java (JDK 21 or later), no PowerShell |
 | `tools/CleanStaleClasses.java` | Called by `run-round.cmd` before and after every run: deletes compiled classes in `target` whose source file is gone (a test the agent wrote that the script put back), deletes the compiled classes of every module with files put back from the baseline (so the agent's fix is compiled away), and empties `target/surefire-reports` and `target/failsafe-reports`, so each run sees only its own test reports |
 | `tools/RunTimeline.java` | Called by `run-round.cmd` after every run: copies Claude Code's session file for the run and writes `<prompt>-run<N>-timeline.md`, where the time went. Also runs on its own: `java tools\RunTimeline.java` in a project folder writes `agent-timeline.md` for the latest session there |
+| `timeline-now.cmd` | The timeline of the latest Claude Code session in the demo application (or a folder you name), while the agent works or afterwards; written to `results\timeline-now\<date-time>\` and opened in the browser |
+| `tools/LiveSteps.java` | Called by `run-lesson.cmd` during the run: prints one line per step from Claude Code's live output (`--output-format stream-json`), keeps the run's live page `run.html` up to date, and saves the final result as `result.json`. Also writes the page of `timeline-now.cmd` |
 | `tools/RunSummary.java` | Called by `run-round.cmd` after every run: writes the answer as text and adds the run to the round's `summary.csv`, with Claude Code's cost estimate |
 | `tools/CourseReadme.java` | Writes the "Lessons and exercises" section of the course repository's README.md from its COURSE.md and `prompts/lessons/` and `prompts/exercises/`, so the README and the prompt files never drift apart. Run it after changing a prompt or the order: `java tools\CourseReadme.java --course ..\agentic-debugging-java-claude-intellij-course` (`--check` only says whether it is up to date) |
 | `checks/` | Tests that confirm each scenario's problem is still there: scenario checks and the browser tests of the symptoms, under the application's paths |
 | `check-solutions.cmd` | Applies the course's solutions to a copy of the application and runs the normal tests and the fix checks there: all must pass |
 | `tools/FixChecks.java` | Reads the fix checks' results for `check-scenarios.cmd` (each must fail on the code as it is) and `check-solutions.cmd` (all must pass with the solutions) |
 | `check-scenarios.cmd` | Copies `checks/` into the application, runs them, and removes them again |
-| `results/` | Created by `run-round.cmd`, one folder per round (in `.gitignore`) |
+| `results/` | Created by `run-round.cmd`, one folder per round; by `run-lesson.cmd`, one folder per run under `results\lessons\` (and `results\lessons\current.html`, the latest run's page); by `timeline-now.cmd` under `results\timeline-now\` (in `.gitignore`) |
 
 The results contain your project paths and Claude Code's answers: they stay on your computer and are not committed.
 
@@ -45,6 +48,53 @@ set "APP_DIR=C:\agentic-lab\spring-petclinic-agentic-debugging-by-claude" & run-
 ```
 
 Petclinic has no line in `scenarios.txt` yet, so its fix runs are not checked independently.
+
+## Run one lesson
+
+`run-lesson.cmd` runs one prompt and shows everything on the way. Use it for the course's lessons, one at a time;
+use `run-round.cmd` for batches.
+
+```
+run-lesson.cmd regional-price                                       the debugging prompt, Haiku
+run-lesson.cmd regional-price fix                                   the fix prompt: the agent may change code
+set "AGENT_MODEL=claude-sonnet-5-5" && run-lesson.cmd regional-price   another model
+set "RUN_LABEL=router" && run-lesson.cmd regional-price               a label at the end of the results folder
+```
+
+It takes `<scenario>-debug.txt` or `<scenario>-fix.txt` from the course repository's `prompts\lessons\` (or else
+`prompts\exercises\`) and prints, in this order:
+
+1. the demo application's folder, the prompt file, the model, the allowed tools and the results folder;
+2. the prompt itself;
+3. the checks before the run: Claude Code reaches IntelliJ IDEA's MCP server `idea`; ports 8080 (ShopFlow) and 8082
+   (Back Office) are free; the demo application has no local changes (from git). A busy port or no IntelliJ IDEA
+   stops the script; local changes ask whether to run anyway;
+4. when the prompt was submitted, then every step as it happens (one line per tool call, the agent's text, and
+   failed steps, from `tools\LiveSteps.java`), and when Claude Code finished;
+5. how long it took, the turns, Claude Code's cost estimate and the session id;
+6. the checks after the run: whether a program still listens on 8080 or 8082 (the agent left it running) and which
+   files the run changed;
+7. the agent's whole answer.
+
+**The live page.** The same, and more, is in `run.html` in the run's folder: the settings, the prompt, the checks,
+a table of the steps (time, how long, step, first line of the result; failed steps in red, the agent's text in blue),
+then the result, the agent's answer and the full timeline. While the agent works the page reloads itself every 5
+seconds; at the end it stops reloading. `results\lessons\current.html` is always a copy of the latest run's page, so
+one browser tab can stay on it for every run.
+
+**The timeline at any moment.** `timeline-now.cmd` writes the timeline of the latest Claude Code session in the demo
+application, while the agent is still working or afterwards, to `results\timeline-now\<date-time>\` and opens it in
+the browser. Useful for a run started by hand in Claude Code, outside `run-lesson.cmd`.
+
+It changes nothing on its own: it stops no program, puts no file back and doesn't touch breakpoints. Delete the
+breakpoints in IntelliJ IDEA yourself before the run (Run, View Breakpoints), and reset files the agent changed with
+GitHub Desktop.
+
+Each run gets its own folder, `results\lessons\<date-time>-<scenario>-<debug|fix>-<model>[-<label>]\`, with
+`prompt.txt` (as sent), `answer.txt`, `result.json` (Claude Code's result: cost, turns, session id), `stream.jsonl`
+(every step as Claude Code reported it), `run.html` (the live page) and the parts it is made of (`header.txt`,
+`checks.txt`, `steps.html`, `after.txt`), `timeline.md` (where the time
+went), `session.jsonl` (Claude Code's session file) and `errors.txt` (only when Claude Code printed errors).
 
 ## Run a round of prompts
 

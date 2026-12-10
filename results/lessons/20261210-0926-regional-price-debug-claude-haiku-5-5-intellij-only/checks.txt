@@ -1,0 +1,6 @@
+IntelliJ IDEA MCP server "idea"    : NOT reachable
+  claude mcp list says: "idea: http://127.0.0.1:64342/stream (HTTP) - × Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
+  Open the demo application in IntelliJ IDEA with its MCP server on, then run this again.
+Ports 8080 and 8082 before the run : free
+Files changed before the run       : none
+Reminder: delete all breakpoints in IntelliJ IDEA first (Run, View Breakpoints); this script can't see them.

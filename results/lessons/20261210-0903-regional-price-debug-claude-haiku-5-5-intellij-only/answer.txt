@@ -1,0 +1,22 @@
+The bug is in `PriceKey`. It ignores the region when comparing keys, so Spring's price cache treats East and West as the same entry.
+
+**The chain:**
+
+1. `CatalogController.products()` builds `new PriceKey(p.getId(), deliveryRegion)` for each product and calls `pricingService.priceFor(key)`.
+2. `PricingService.priceFor` is annotated `@Cacheable(PRICE_CACHE)`. Spring uses the argument, the `PriceKey`, as the cache key.
+3. `PriceKey.equals` and `hashCode` use only `productId` (`PriceKey.java:31` and `:36`). The region is not part of identity.
+4. So the first region requested for a product fills the cache entry, and every later region gets that same price without `priceFor` running.
+
+**What the debugger showed** (ShopFlow launched under the IntelliJ debugger, session 102):
+
+- **East request, first pause:** `PricingService.priceFor` stopped at line 31 with `key = PriceKey[P-SPEAKER, EAST]`. `key.getRegion()` was `EAST` with a surcharge of `0`. This is the only real computation of a price in the session. It fills the cache.
+- **Same key, different region:** `key.equals(new PriceKey("P-SPEAKER", Region.WEST))` returned `true`, and the hash codes matched too. The debugger confirms the key carries no region identity.
+- **West request:** I ran `/api/products?region=WEST`. It returned `"Wireless Headphones" 2999.00` and never stopped at the pricing breakpoint, so `priceFor` didn't execute for West. The cached East value came back.
+
+**Reproduced with curl:** Wireless Headphones (`P-HEADPHONES`) shows 2999.00 for both EAST and WEST. WEST should be 2999 Ã— 1.05 â‰ˆ 3149.
+
+**Caveat:** I didn't capture the headphones' first East computation. By the time I targeted `P-HEADPHONES`, its cache entry already existed from earlier requests. The `P-SPEAKER` pause shows the same first-fill behavior for the same key.
+
+**Likely fix (not applied, since you asked for no code changes):** include `region` in `PriceKey.equals` and `hashCode`, or give `@Cacheable` an explicit key such as `#key.productId + ':' + #key.region`. Clearing the cache (the demo reset does this) only hides the bug until the next first request in a different order.
+
+**Cleanup:** I stopped the debug session and removed the breakpoints I added. I didn't edit any files. Two user-owned breakpoints were already in the project and I left them alone.

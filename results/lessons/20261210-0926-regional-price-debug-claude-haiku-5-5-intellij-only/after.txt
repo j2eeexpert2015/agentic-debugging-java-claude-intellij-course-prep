@@ -1,0 +1,1 @@
+STOPPED before the run: see the checks. Nothing was started.

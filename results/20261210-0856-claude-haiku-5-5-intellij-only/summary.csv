@@ -1,0 +1,2 @@
+prompt,run,started,finished,run_took,cost_usd,cost_debug_usd,cost_fix_usd,turns,agent_ms,files_changed,problem_gone,fix_complete,other_tests,browser_test,report
+"regional-price-debug","1","8:56:53.17","8:59:55.11","3 min 1 s","0.03","","","32","179052","","-","-","-","-","no report"

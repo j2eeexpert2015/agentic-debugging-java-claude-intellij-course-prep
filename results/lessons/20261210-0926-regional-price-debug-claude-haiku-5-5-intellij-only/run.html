@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>regional-price (debug), claude-haiku-5-5</title>
+<style>body{font:14px/1.5 system-ui,Segoe UI,sans-serif;margin:24px auto;max-width:1200px;padding:0 16px;
+color:#1d2330;background:#fff}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 8px;
+border-bottom:1px solid #d8dde6;padding-bottom:4px}h3{font-size:15px}pre{background:#f4f6f9;padding:10px 12px;
+border-radius:6px;overflow-x:auto;white-space:pre-wrap;font:13px/1.45 Consolas,monospace}code{font:13px Consolas,
+monospace;background:#f0f2f5;padding:1px 4px;border-radius:3px}table{border-collapse:collapse;width:100%;
+margin:6px 0 14px}th,td{border:1px solid #d8dde6;padding:4px 8px;text-align:left;vertical-align:top}
+th{background:#eef1f5}tr.err td{background:#fdecec;color:#9b1c1c}tr.agent td{background:#f3f8ff;
+color:#334}.status{padding:6px 10px;border-radius:6px;display:inline-block}.status.live{background:#fff4d6}
+.status.done{background:#e3f6e8}.run{color:#b26b00}blockquote{margin:6px 0;padding:4px 12px;
+border-left:3px solid #c5cbd6;color:#444}
+@media (prefers-color-scheme:dark){body{color:#dde3ec;background:#161a21}pre,code{background:#222833}
+th{background:#232a35}th,td{border-color:#363e4b}h2{border-color:#363e4b}tr.err td{background:#3a1f22;
+color:#f3b0b0}tr.agent td{background:#1d2633;color:#c9d6e8}.status.live{background:#4a3a12}
+.status.done{background:#183a24}blockquote{border-color:#4a5263;color:#b8c0cc}}
+</style></head><body>
+<h1>regional-price (debug), claude-haiku-5-5</h1>
+<p class="status done">Finished. Written 09:26:32.</p>
+<h2>Run</h2>
+<pre>=== run-lesson: regional-price (debug) ===
+Demo application : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos
+Prompt file      : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course\prompts\lessons\regional-price-debug.txt
+Model            : claude-haiku-5-5   (at most 120 turns)
+Tools allowed    : Bash,Read,Grep,Glob,mcp__idea
+Results          : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-0926-regional-price-debug-claude-haiku-5-5-intellij-only
+Live page        : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-0926-regional-price-debug-claude-haiku-5-5-intellij-only\run.html
+                   (the latest run is also in C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\current.html)
+
+--- The prompt ---
+In ShopFlow, prices depend on where the order is delivered: West adds 5%. When I look at the catalog
+for East and then switch to West, the Wireless Headphones still show the East price of 2,999 rupees
+instead of 3,149 rupees. If I look at West first, East then shows the West price. Can you debug this
+with the IntelliJ IDEA debugger and show me why one region shows another region's prices? Don't
+change any code.</pre>
+<h2>Checks before the run</h2>
+<pre>IntelliJ IDEA MCP server &quot;idea&quot;    : NOT reachable
+  claude mcp list says: &quot;idea: http://127.0.0.1:64342/stream (HTTP) - × Failed to connect — ECONNREFUSED: Unable to connect. Is the computer able to access the url?&quot;
+  Open the demo application in IntelliJ IDEA with its MCP server on, then run this again.
+Ports 8080 and 8082 before the run : free
+Files changed before the run       : none
+Reminder: delete all breakpoints in IntelliJ IDEA first (Run, View Breakpoints); this script can't see them.</pre>
+<h2>Result</h2>
+<pre>STOPPED before the run: see the checks. Nothing was started.</pre>
+</body></html>
