@@ -1,3 +1,0 @@
-Problem gone: NO. All 1 check tests still pass, so the problem is still there.
-Fix complete: NO. 1 of 3 fix check tests fail; see failed-order-fix-run1-fixcheck.log for which behaviour is still wrong.
-Other tests: PASSED (mvnw verify, without the tests tagged flaky).

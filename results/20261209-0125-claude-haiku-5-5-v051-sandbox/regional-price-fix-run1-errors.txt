@@ -1,1 +1,0 @@
-SessionEnd hook [http://127.0.0.1:64193/agent-debug-recorder/hook] failed: connect ECONNREFUSED 127.0.0.1:64193

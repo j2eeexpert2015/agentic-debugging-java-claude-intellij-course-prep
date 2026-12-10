@@ -1,2 +1,0 @@
-prompt,run,started,finished,run_took,cost_usd,cost_debug_usd,cost_fix_usd,turns,agent_ms,files_changed,problem_gone,fix_complete,other_tests,browser_test,report
-"failed-order-fix","1","19:58:01.20","20:06:24.56","8 min 23 s","0.05","","","64","499800","OrderService.java OrderServiceStockRollbackTest.java","no","no","passed","-","failed-order-fix-run1-ShopFlow-fix-v1.html"

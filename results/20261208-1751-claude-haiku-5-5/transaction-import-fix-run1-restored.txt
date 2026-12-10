@@ -1,4 +1,0 @@
-
-	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos-baseline\debugging-lab\src\main\java\org\learningfromexperience\debugginglab\transactionimport\TransactionImporter.java
-	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos-baseline\debugging-lab\src\main\java\org\learningfromexperience\debugginglab\transactionimport\TransactionParser.java
-	  			C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos\debugging-lab\src\test\java\org\learningfromexperience\debugginglab\transactionimport\TransactionImporterTest.java
