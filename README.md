@@ -16,6 +16,7 @@ the agent, and checks that every scenario's problem is still in the applications
 | `followup/` | The follow-up asking for the fix, for `run-round.cmd 1 twostep`: one per scenario where the fix needs more words, `default.txt` for the rest |
 | `tools/ValidateFix.java` | Called by `run-round.cmd` after a fix run: checks the fix independently of the agent. Plain Java (JDK 21 or later), no PowerShell |
 | `tools/CleanStaleClasses.java` | Called by `run-round.cmd` before and after every run: deletes compiled classes in `target` whose source file is gone (a test the agent wrote that the script put back), deletes the compiled classes of every module with files put back from the baseline (so the agent's fix is compiled away), and empties `target/surefire-reports` and `target/failsafe-reports`, so each run sees only its own test reports |
+| `tools/RunTimeline.java` | Called by `run-round.cmd` after every run: copies Claude Code's session file for the run and writes `<prompt>-run<N>-timeline.md`, where the time went. Also runs on its own: `java tools\RunTimeline.java` in a project folder writes `agent-timeline.md` for the latest session there |
 | `tools/RunSummary.java` | Called by `run-round.cmd` after every run: writes the answer as text and adds the run to the round's `summary.csv`, with Claude Code's cost estimate |
 | `tools/CourseReadme.java` | Writes the "Lessons and exercises" section of the course repository's README.md from its COURSE.md and `prompts/lessons/` and `prompts/exercises/`, so the README and the prompt files never drift apart. Run it after changing a prompt or the order: `java tools\CourseReadme.java --course ..\agentic-debugging-java-claude-intellij-course` (`--check` only says whether it is up to date) |
 | `checks/` | Tests that confirm each scenario's problem is still there: scenario checks and the browser tests of the symptoms, under the application's paths |
@@ -107,7 +108,7 @@ Each run also starts clean:
 
 - Anything still in the application's `debug-reports` or `agent-reports` (from a manual run, say) is moved to
   `results\<date-time>\earlier-reports\<prompt>-run<N>\` first, so it stays available for review.
-- A program still listening on port 8081 (ShopFlow) or 8082 (Back Office) is stopped, so the agent starts and sets up
+- A program still listening on port 8080 (ShopFlow) or 8082 (Back Office) is stopped, so the agent starts and sets up
   the program itself.
 - Claude Code's auto memory is off for the runs (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`).
 - Breakpoints left in IntelliJ IDEA are **not** removed by the script (they are part of IntelliJ IDEA's project state):
@@ -128,6 +129,30 @@ client-side estimate that can differ from the bill. A resumed conversation repor
 cost is its total minus the debugging step's. The raw JSON stays in `<prompt>-run<N>.json`, the answer in
 `<prompt>-run<N>.txt`, and anything Claude Code printed as an error in `<prompt>-run<N>-errors.txt` (only when there was
 some).
+
+### Where the time went: `<prompt>-run<N>-timeline.md`
+
+Without the recorder there is no Timeline, so every run also gets one from Claude Code itself. Claude Code keeps every
+conversation as a session file (`%USERPROFILE%\.claude\projects\<project>\<session id>.jsonl`), one line per message,
+tool call and result, each with a timestamp. After each run, `tools\RunTimeline.java` copies that file to
+`<prompt>-run<N>-session.jsonl` and writes `<prompt>-run<N>-timeline.md`:
+
+- the totals: start, end, how long, tokens, Claude Code's cost estimate;
+- where the time went: IntelliJ IDEA (its MCP tools: debugger, run, build), shell commands, reading files, changing
+  files, and the model itself (thinking and writing between steps);
+- the 10 slowest steps;
+- every step, with its clock time, how long it took and the first line of its result (an `ERROR` when it failed).
+  When the agent asks for several steps at once, Claude Code may run them one after another, so a step counts from the
+  result before it ("after #n"): no time is counted twice and the shares add up to 100%;
+- the prompt and the agent's last answer, or a note when the session file ends before the answer (the run was stopped,
+  or it went on in another session file).
+
+Two steps of one run (twostep) are one session, so they share one timeline. The session file is Claude Code's own, not
+a documented format: a later Claude Code version may change it, and then the tool needs an update.
+
+The tool also runs on its own, without the script, for example after a manual run: in the folder where Claude Code was
+started, `java <prep>\tools\RunTimeline.java` writes `agent-timeline.md` for the latest session there
+(`--session <id>` for another one, `--out <file>` for another file).
 
 ## Fix and validate
 

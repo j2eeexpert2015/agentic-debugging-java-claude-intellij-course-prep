@@ -48,7 +48,7 @@ rem
 rem Each run: Claude Code's answer goes to results\<date-time>\<prompt>-run<N>.txt, and the HTML report the
 rem recorder wrote during the run is moved there (named <prompt>-run<N>-<report>.html), out of the application, so no
 rem later run can read it. Before each run, anything still in the application's debug-reports and agent-reports
-rem folders is moved to results\<date-time>\earlier-reports, and a program still listening on port 8081 or 8082 is
+rem folders is moved to results\<date-time>\earlier-reports, and a program still listening on port 8080 or 8082 is
 rem stopped, so every run starts clean.
 rem A prompt whose file name ends in -fix may change code (Edit, Write). After its run, tools\ValidateFix.java checks
 rem the fix independently of the agent (the scenario's check from scenarios.txt, the normal tests, and its browser test
@@ -60,6 +60,9 @@ rem Every run adds a row to results\<date-time>\summary.csv (tools\RunSummary.ja
 rem estimate (for two steps also per step) and turns, files changed, and for a fix whether the problem is gone and the
 rem other tests still pass. Claude Code prints its answer as JSON (--output-format json, <prompt>-run<N>.json); the
 rem answer itself is written to <prompt>-run<N>.txt as before.
+rem Where the time went (tools\RunTimeline.java): Claude Code's own session file for the run (every step with a
+rem timestamp) is copied to <prompt>-run<N>-session.jsonl, and <prompt>-run<N>-timeline.md lists every step with how
+rem long it took, the slowest steps and the totals. It needs no recorder, so it works for IntelliJ-only runs too.
 rem
 rem Two steps (twostep): the debugging prompt runs first, read-only, in a new session with a known ID; then the
 rem follow-up from followup\<scenario>.txt (or followup\default.txt) runs in the same session
@@ -276,6 +279,12 @@ if defined TWOSTEP (
 )
 call :restore "%NAME%-run%1"
 "%JAVA%" "%HERE%tools\RunSummary.java" --out "%OUT%" --name "%NAME%" --run "%1" --started "%STARTED%" --finished "%FINISHED%"
+rem Where the time went: the session's id is in Claude Code's JSON answer (a two-step run has its own, SID)
+set "RUNSID=%SID%"
+if not defined RUNSID for /f "usebackq delims=" %%s in (`powershell -NoProfile -Command "try { (Get-Content -Raw '%OUT%\%NAME%-run%1.json' | ConvertFrom-Json).session_id } catch { '' }"`) do set "RUNSID=%%s"
+if defined RUNSID if defined TWOSTEP "%JAVA%" "%HERE%tools\RunTimeline.java" --session %RUNSID% --project "%APP%" --out "%OUT%\%NAME%-run%1-timeline.md" --copy "%OUT%\%NAME%-run%1-session.jsonl"
+if defined RUNSID if not defined TWOSTEP "%JAVA%" "%HERE%tools\RunTimeline.java" --session %RUNSID% --project "%APP%" --result "%OUT%\%NAME%-run%1.json" --out "%OUT%\%NAME%-run%1-timeline.md" --copy "%OUT%\%NAME%-run%1-session.jsonl"
+if not defined RUNSID echo   No session id in %NAME%-run%1.json, so no timeline for this run.
 for %%e in ("%OUT%\%NAME%-run%1-errors.txt" "%OUT%\%NAME%-run%1-followup-errors.txt") do if exist %%e for %%z in (%%e) do if %%~zz==0 del %%e
 echo [%TIME%] %NAME%, run %1 finished
 exit /b 0
@@ -343,8 +352,8 @@ for %%d in (debug-reports agent-reports) do (
 exit /b 0
 
 :freeports
-rem ShopFlow 8081, Back Office 8082
-for /f "usebackq tokens=1,2" %%p in (`powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort 8081,8082 -ErrorAction SilentlyContinue | ForEach-Object { '' + $_.LocalPort + ' ' + $_.OwningProcess }"`) do (
+rem ShopFlow 8080, Back Office 8082
+for /f "usebackq tokens=1,2" %%p in (`powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort 8080,8082 -ErrorAction SilentlyContinue | ForEach-Object { '' + $_.LocalPort + ' ' + $_.OwningProcess }"`) do (
   echo   Port %%p was still in use ^(process %%q, left from before^): stopping it so this run starts clean.
   powershell -NoProfile -Command "Stop-Process -Id %%q -Force -ErrorAction SilentlyContinue"
 )
