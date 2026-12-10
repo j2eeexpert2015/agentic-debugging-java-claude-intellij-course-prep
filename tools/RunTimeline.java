@@ -341,7 +341,8 @@ public final class RunTimeline {
             String[] p = name.split("__", 3);
             String server = p.length > 1 ? p[1] : "";
             String tool = p.length > 2 ? p[2] : name;
-            what = ("idea".equals(server) ? "IntelliJ IDEA" : "MCP " + server) + ": " + tool + args(in);
+            String plain = "idea".equals(server) ? ideaTitle(tool, in) : null;
+            what = plain != null ? plain : ("idea".equals(server) ? "IntelliJ IDEA" : "MCP " + server) + ": " + tool + args(in);
         } else {
             what = switch (name) {
                 case "Bash" -> "Shell: " + str(in, "description", str(in, "command", ""));
@@ -362,6 +363,94 @@ public final class RunTimeline {
         }
         if (s.subagent) what = "(subagent) " + what;
         return clip(what, 140);
+    }
+
+    /**
+     * An IntelliJ IDEA call in the same plain words as the Agent Debug Recorder's report ("Read the program's console
+     * output", "Set 3 logpoints: PriceKey.java:31, ... (don't pause)", "Debug session: drain events"), so the run page
+     * and the report read the same; null for a tool not listed here (it keeps its name and arguments).
+     */
+    static String ideaTitle(String tool, Map<?, ?> in) {
+        String file = in.get("filePath") instanceof String f ? fileName(f) : in.get("file_path") instanceof String f2 ? fileName(f2) : null;
+        String where = file == null ? null : in.get("line") == null ? file : file + ":" + lineNo(in.get("line"));
+        return switch (tool) {
+            case "xdebug_set_breakpoint" -> "Set breakpoint" + (where == null ? "" : " " + where) + condition(in);
+            case "xdebug_set_breakpoints" -> {
+                List<Map<?, ?>> list = entries(in.get("breakpoints"));
+                if (list.isEmpty()) yield "Set breakpoint" + (where == null ? "" : " " + where) + condition(in);
+                List<String> at = new ArrayList<>();
+                int logpoints = 0;
+                for (Map<?, ?> e : list) {
+                    if ("NONE".equalsIgnoreCase(String.valueOf(e.get("suspendPolicy")))) logpoints++;
+                    if (e.get("filePath") instanceof String f) at.add(fileName(f) + (e.get("line") == null ? "" : ":" + lineNo(e.get("line"))));
+                }
+                int pausing = list.size() - logpoints;
+                String what = logpoints == 0 ? "Set " + plural(pausing, "breakpoint")
+                        : pausing == 0 ? "Set " + plural(logpoints, "logpoint")
+                        : "Set " + plural(pausing, "breakpoint") + ", " + plural(logpoints, "logpoint");
+                yield what + (at.isEmpty() ? "" : ": " + String.join(", ", at)) + (pausing == 0 ? " (don't pause)" : "");
+            }
+            case "xdebug_remove_breakpoint", "xdebug_remove_breakpoints" -> {
+                List<String> ids = new ArrayList<>();
+                for (Map<?, ?> e : entries(in.get("breakpoints"))) if (e.get("breakpointId") != null) ids.add(String.valueOf(e.get("breakpointId")));
+                if (in.get("breakpointIds") instanceof List<?> l) for (Object id : l) ids.add(String.valueOf(id));
+                if (in.get("breakpointId") != null) ids.add(String.valueOf(in.get("breakpointId")));
+                yield ids.isEmpty() ? (where == null ? "Remove breakpoints" : "Remove breakpoint " + where)
+                        : "Remove breakpoint" + (ids.size() == 1 ? " " : "s ") + String.join(", ", ids);
+            }
+            case "xdebug_list_breakpoints" -> "List breakpoints";
+            case "jvm_debug_set_exception_breakpoint" -> {
+                String ex = in.get("exceptionClass") instanceof String s ? s.substring(s.lastIndexOf('.') + 1) : "";
+                yield "Set exception breakpoint" + (ex.isEmpty() ? "" : " " + ex);
+            }
+            case "jvm_debug_list_exception_breakpoints" -> "List exception breakpoints";
+            case "xdebug_start_debugger_session" -> "Start debugging " + str(in, "configurationName", where == null ? "" : where);
+            case "xdebug_control_session" -> switch (str(in, "action", "").toUpperCase(Locale.ROOT)) {
+                case "WAIT_FOR_PAUSE" -> "Wait for the program to pause";
+                case "RESUME" -> "Resume the program";
+                case "STEP_OVER" -> "Step over";
+                case "STEP_INTO" -> "Step into";
+                case "FORCE_STEP_INTO" -> "Force step into";
+                case "STEP_OUT" -> "Step out";
+                case "PAUSE" -> "Pause the program";
+                case "STOP" -> "Stop the debug session";
+                case "" -> "Control the debug session";
+                default -> "Debug session: " + str(in, "action", "").toLowerCase(Locale.ROOT).replace('_', ' ');
+            };
+            case "xdebug_evaluate_expression" -> "Evaluate " + clip(str(in, "expression", ""), 60);
+            case "xdebug_get_debugger_status" -> "Check the debugger status";
+            case "xdebug_get_frame_values" -> "Read the variables";
+            case "xdebug_get_stack" -> "Read the call stack";
+            case "xdebug_get_threads" -> "List threads";
+            case "xdebug_get_value_by_path" -> "Read a value";
+            case "xdebug_run_to_line" -> "Run to " + (where == null ? "a line" : where);
+            case "xdebug_set_variable" -> "Set a variable";
+            case "xdebug_get_process_output" -> "Read the program's console output";
+            case "get_run_configurations" -> "List run configurations";
+            case "build_project" -> "Build the project";
+            default -> null;
+        };
+    }
+
+    /** A list of breakpoint entries: a JSON list, or JSON text of one (router mode). */
+    private static List<Map<?, ?>> entries(Object v) {
+        if (v instanceof String s) v = Json.parseOrNull(s.strip());
+        List<Map<?, ?>> out = new ArrayList<>();
+        if (v instanceof List<?> l) for (Object o : l) if (o instanceof Map<?, ?> m) out.add(m);
+        return out;
+    }
+
+    private static String condition(Map<?, ?> in) {
+        String c = str(in, "condition", "");
+        return c.isEmpty() ? "" : " if " + clip(c, 60);
+    }
+
+    private static String lineNo(Object v) {
+        return v instanceof Number n ? String.valueOf(n.longValue()) : String.valueOf(v);
+    }
+
+    private static String plural(int n, String word) {
+        return n + " " + word + (n == 1 ? "" : "s");
     }
 
     /** The short arguments of a tool call, for example " \u00b7 PriceKey.java:31 \u00b7 key.region". */

@@ -1,0 +1,19 @@
+The bug is a cache-key collision. `PriceKey.equals()` and `hashCode()` ignore the region, so East and West share one cache entry per product.
+
+**Reproduced in the debugger:** I ran ShopFlow under IntelliJ with a breakpoint on `PricingService.java:29`, which is the start of `priceFor`. Then I requested the catalog for East and then West:
+
+- **East request:** the breakpoint fired on a cache miss with `key = PriceKey[P-HEADPHONES, EAST]` (the breakpoint was conditioned on that product ID). The method computed the East price and Spring cached it under that key.
+- **West request:** the response came back with `"price":2999.00` for `P-HEADPHONES`. The expected West price is 2999 × 1.05 = 3148.95, which rounds to 3149.
+
+**Why it happens (the code):**
+
+1. `PricingService.priceFor` is annotated `@Cacheable(PRICE_CACHE)` with no custom key. Spring therefore uses the `PriceKey` argument itself as the cache key.
+2. `PriceKey.equals()` compares only `productId`, and `hashCode()` hashes only `productId`. The `region` field is stored but never compared (`PriceKey.java:31` and `:36`).
+3. So `PriceKey[P-HEADPHONES, EAST]` and `PriceKey[P-HEADPHONES, WEST]` are "equal" keys. Whichever region is requested first fills the entry, and every later request for that product, in any region, gets that price.
+4. `@EnableCaching` is on `ShopFlowApplication`, so the cache is active.
+
+The surcharge logic itself is correct. The West multiplier is applied in `priceFor` (`PricingService.java:31-34`), but the cached result never reaches it on the West call.
+
+**Fix (not applied, since you asked for no code changes):** include the region in equality and hashing, e.g. `Objects.equals(region, that.region)` in `equals` and `Objects.hash(productId, region)` in `hashCode`. Alternatively, set an explicit key on the annotation, such as `@Cacheable(value = PRICE_CACHE, key = "#key.productId + ':' + #key.region")`. Either way, the cache from before the fix would need clearing, which `DemoDataService` already does on startup.
+
+**Cleanup:** I stopped the debug session, which shut down the app, and removed the breakpoint I added. No files were changed.

@@ -1,0 +1,84 @@
+## Root cause
+
+`PriceKey.equals()` and `hashCode()` compare only the product ID and ignore the region. `PricingService.priceFor` is `@Cacheable`, and Spring uses the `PriceKey` argument as the cache key. So the West lookup for a product is treated as the same key as the East lookup, and it returns the cached East price.
+
+1. **What happened** (from one debug session, logpoints only, no pauses):
+   1. `CatalogController.java:33` ran for `region=EAST`, product `P-HEADPHONES`.
+   2. `PricingService.java:29` ran, printing `CACHE MISS -> computing price for PriceKey[P-HEADPHONES, EAST]`. This is the only time the method body ran for headphones. The price was computed and cached.
+   3. `CatalogController.java:33` ran for `region=WEST`, product `P-HEADPHONES`.
+   4. `PriceKey.java:31` (`equals`) ran with `this.region=WEST other.region=EAST -> returns true`. The cache treated the two keys as equal.
+   5. `PricingService.priceFor` was **not** entered for West (no `CACHE MISS` line), so the cached East price (2999.00) was returned.
+   6. The West request returned `"price":2999.00`. The East and West requests in the same session both showed `2999.00`. The session ran the East request first, and that was the first call for headphones, so it was a miss and the price was computed for East.
+
+**Deciding value:** `PriceKey.equals: this.region=WEST other.region=EAST -> returns true` at `PriceKey.java:31`. Keys for different regions compare equal, so the cache returns the other region's price.
+
+Runtime observations are in steps 1–6 above. The explanation for why the cache is used is my inference from the code, which I confirmed by the `equals` output.
+
+## Fix
+
+Not applied. You asked me not to change code. Here is the change I would make, for you to apply:
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`
+
+```java
+// before
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof PriceKey that)) {
+            return false;
+        }
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+    }
+// after
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof PriceKey that)) {
+            return false;
+        }
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+    }
+```
+
+Notes:
+- I checked the `equals` expression at a logpoint with the unfixed code only. I did not run the fixed code, so the fix is not verified.
+- Callers: `CatalogController.java:33`, `OrderService.java:78` and `BuyNowService.java:62` all call `priceFor(new PriceKey(...))`. The fix covers all of them, because each uses the same cache.
+- Regression risk: the cache will hold one entry per product and region instead of one per product, so it will hold more entries. This is small.
+- Alternative: set the cache key explicitly in `@Cacheable`, for example `@Cacheable(value = PRICE_CACHE, key = "#key.productId + ':' + #key.region")`. That fixes the cache without changing `equals`. I'd still fix `equals`, because a `PriceKey` that equals another key for a different region is wrong anywhere it is used.
+
+## Test
+
+Not written or run. A focused test that fits: in a Spring test, call `pricingService.priceFor(new PriceKey("P-HEADPHONES", EAST))` and then `priceFor(new PriceKey("P-HEADPHONES", WEST))`, and assert the second result is `3149.00`. Before the fix it returns `2999.00`. A plain unit test is also good: `assertNotEquals(new PriceKey("P-HEADPHONES", EAST), new PriceKey("P-HEADPHONES", WEST))`.
+
+## How to check
+
+Recorded before the fix (debug session, logpoints, app started normally with `ShopFlowApplication`):
+- `GET /api/products?region=east` → Wireless Headphones `2999.00`
+- `GET /api/products?region=west` → Wireless Headphones `2999.00` (expected `3149.00`, which is 2999 + 5%)
+
+Expected after the fix: West returns `3149.00`, and East still returns `2999.00` in either order. I did not run this, so it is not verified. To check it, restart the app, request West first, then East, and check both values.
+
+## Evidence
+
+- `PriceKey.java:31`: `return productId.equals(that.productId);`. Region is not compared. `PriceKey.java` `hashCode` also omits region.
+- `PricingService.java:27-28`: `@Cacheable(PRICE_CACHE)` on `priceFor(PriceKey key)`, so the key is the `PriceKey` object.
+- `CatalogController.java:33`: `pricingService.priceFor(new PriceKey(p.getId(), deliveryRegion))`.
+- Logpoint output (drained from the debug session):
+  - `PricingService.java:29`: `CACHE MISS -> computing price for PriceKey[P-HEADPHONES, EAST]`
+  - `PriceKey.java:31`: `PriceKey.equals: this.region=WEST other.region=EAST -> returns true`, which occurred for every WEST product lookup, and no `CACHE MISS` was logged for WEST.
+- Cleanup: I removed my three logpoints (`bp#3`, `bp#4`, `bp#5`), stopped the debug session, and confirmed port 8080 is free. Your two existing breakpoints were left in place.

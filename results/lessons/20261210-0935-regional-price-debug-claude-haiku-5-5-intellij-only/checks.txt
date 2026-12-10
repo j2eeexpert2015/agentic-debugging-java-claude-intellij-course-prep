@@ -1,0 +1,4 @@
+IntelliJ IDEA MCP server "idea"    : connected
+Ports 8080 and 8082 before the run : free
+Files changed before the run       : none
+Reminder: delete all breakpoints in IntelliJ IDEA first (Run, View Breakpoints); this script can't see them.

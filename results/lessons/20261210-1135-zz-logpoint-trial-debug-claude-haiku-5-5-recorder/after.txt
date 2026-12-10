@@ -1,0 +1,6 @@
+Took 1 min 7 s - turns 18 - cost $0.0551 - session f1afd759-7064-4db6-89b2-e3af2f0f254a
+Ports 8080 and 8082 after the run : free
+Files changed after the run       : none
+Answer   : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-1135-zz-logpoint-trial-debug-claude-haiku-5-5-recorder\answer.txt
+Timeline : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-1135-zz-logpoint-trial-debug-claude-haiku-5-5-recorder\timeline.md
+Session  : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-1135-zz-logpoint-trial-debug-claude-haiku-5-5-recorder\session.jsonl

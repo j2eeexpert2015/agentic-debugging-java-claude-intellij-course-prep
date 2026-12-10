@@ -1,0 +1,6 @@
+Took 4 min 59 s - turns 33 - cost $0.0309 - session af9e4674-faf4-497f-b82d-69bc7825dec3
+Ports 8080 and 8082 after the run : free
+Files changed after the run       : none
+Answer   : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-0935-regional-price-debug-claude-haiku-5-5-intellij-only\answer.txt
+Timeline : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-0935-regional-price-debug-claude-haiku-5-5-intellij-only\timeline.md
+Session  : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-0935-regional-price-debug-claude-haiku-5-5-intellij-only\session.jsonl

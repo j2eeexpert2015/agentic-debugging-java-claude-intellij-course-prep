@@ -1,0 +1,11 @@
+=== run-lesson: zz-logpoint-trial (debug) ===
+Demo application : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-demos
+Prompt file      : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course\prompts\exercises\zz-logpoint-trial-debug.txt
+Model            : haiku   (at most 120 turns)
+Tools allowed    : Bash,Read,Grep,Glob,mcp__idea
+Results          : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-1332-zz-logpoint-trial-debug-haiku-lp-live
+Live page        : C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\20261210-1332-zz-logpoint-trial-debug-haiku-lp-live\run.html
+                   (the latest run is also in C:\All_GitHub_Desktop\agentic-debugging-java-claude-intellij-course-prep\results\lessons\current.html)
+
+--- The prompt ---
+﻿In ShopFlow, prices depend on where the order is delivered: West adds 5%. When I look at the catalog for East and then switch to West, the Wireless Headphones still show the East price of 2,999 rupees instead of 3,149 rupees. If I look at West first, East then shows the West price. Can you debug this with the IntelliJ IDEA debugger and show me why one region shows another region's prices? Don't change any code. Use logpoints, not breakpoints that pause.

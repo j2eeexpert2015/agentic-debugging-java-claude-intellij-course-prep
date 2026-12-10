@@ -1,0 +1,58 @@
+## Root cause
+
+`PriceKey` is the cache key for `PricingService.priceFor`, and its `equals` and `hashCode` leave out the region. So an East lookup and a West lookup for the same product count as the same key. Once East has been cached, the West request gets the cached East price back, and the West surcharge is never computed.
+
+1. The East request runs `CatalogController.products` (`CatalogController.java:33`), which calls `priceFor(new PriceKey("P-HEADPHONES", EAST))`. The result is cached under `regional-prices`.
+2. The West request calls `priceFor(new PriceKey("P-HEADPHONES", WEST))`. Spring looks up the cache using the key's `hashCode`, which ignores the region, so it finds the East entry.
+3. Spring then calls `PriceKey.equals` (`PriceKey.java:31`), which compares only `productId`. It returns `true`, so the cached East value (2,999.00) is returned and the body of `priceFor` (`PricingService.java:29-34`, where the 5% surcharge is added) never runs.
+
+**Deciding value:** at the `equals` pause, `this` was `PriceKey[P-SPEAKER, WEST]`, `that` was `PriceKey[P-SPEAKER, EAST]`, and `productId.equals(that.productId)` was `true` while `thisRegion=WEST`, `otherRegion=EAST`. That is the collision, read at runtime.
+
+## Fix
+
+I did not apply this (you asked for no code changes).
+
+Make `equals` and `hashCode` include the region:
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`
+
+```java
+// before
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+// after
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+```
+
+This also fixes the other callers. `BuyNowService.java:62` and `OrderService.java:78` use the same `priceFor` and the same cache, so a checkout in one region could be charged another region's price after a catalog view in a different region. I haven't checked those paths at runtime. The main regression risk is that cache entries are now per region, so the cache holds two entries per product, which is what you want. I have not checked the fix, so treat it as untested.
+
+## Test
+
+A focused test that should fail before the fix and pass after it: call `priceFor` for `P-HEADPHONES` in `EAST`, then in `WEST`, and assert WEST returns `3149.00`. The existing `e2e-selenium` test `FunctionalSeleniumTest.westShowsWestPricesAfterEast` covers the same behaviour from the browser. I did not run either test.
+
+## How to check
+
+What I ran, against the ShopFlow app launched in debug mode on port 8080:
+- `GET /api/products?region=EAST`, then `GET /api/products?region=WEST`.
+- Before the fix, `P-HEADPHONES` in the WEST response was `"price":2999.00`. That is the East price; West should be 3,149.00 (2999 × 1.05 = 3148.95, rounded to 3149).
+
+After the fix, repeat the same two requests and expect `3149.00` for West. I did not run this check, because the fix is not applied.
+
+## Evidence
+
+- `PriceKey.java:31`: `equals` compares only `productId`. Runtime: `this=PriceKey[P-SPEAKER, WEST]`, `that=PriceKey[P-SPEAKER, EAST]`, same product, so `equals` returns true.
+- `PriceKey.java:36`: `hashCode` uses only `productId`, so the two keys land in the same cache slot.
+- `PricingService.java:26-34`: `@Cacheable(PRICE_CACHE)` on `priceFor`, which applies the `Region` surcharge only when the cache misses.
+- `CatalogController.java:33`: builds `new PriceKey(p.getId(), deliveryRegion)` for each product.
+- Runtime responses: East and West both returned `"price":2999.00` for `P-HEADPHONES` after the East request had populated the cache.
+
+I stopped the debug session and removed the two breakpoints I had set. Port 8080 no longer answers. Your two existing exception breakpoints were left as they were.

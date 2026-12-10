@@ -1,0 +1,58 @@
+## Root cause
+
+`PriceKey` treats two keys as equal when their product ids match, even if their regions differ. `PricingService.priceFor` is cached with `@Cacheable` using that key, so the West request gets the East price that was cached earlier.
+
+- **What happened** (ShopFlow, after launch on port 8080):
+  1. `curl /api/products?region=east`: `CatalogController.java:30` read `region=east`. `PricingService.java:34` computed the East prices, including `PriceKey[P-HEADPHONES, EAST] -> 2999.00 x 0%`, and Spring cached them under the `PriceKey` keys.
+  2. `curl /api/products?region=west`: `CatalogController.java:30` read `region=west`. For each product, `PriceKey.java:31` ran `productId.equals(that.productId)` against the cached East key, with `this=PriceKey[P-HEADPHONES, WEST]` and `other=PriceKey[P-HEADPHONES, EAST]`, and returned true. The region was never compared.
+  3. Because the cache reported a hit, `PricingService.priceFor` did not run for West. The log has no `PRICE COMPUTED` line for any West product, so the 5% surcharge was never applied.
+  4. The response showed `"price":2999.00` for Wireless Headphones in West, the same as East.
+- **Deciding value**: the `PriceKey.java:31` logpoint printed `EQUALS this=PriceKey[P-HEADPHONES, WEST] other=PriceKey[P-HEADPHONES, EAST]`, and the same happened for all eight products. The `PricingService.java:34` logpoint printed `PRICE COMPUTED` for every product during the East request and none during the West request.
+
+**Uncertainty:** I did not read the full stack trace for the cache lookup, and I did not log `hashCode`. The `equals` calls show the cache matched the keys. `hashCode` also uses only `productId`, so equal keys hash the same, which is consistent with the cache hit.
+
+## Fix
+
+Not applied, since you asked me not to change any code. The fix is to include the region in `PriceKey.equals` and `hashCode`:
+
+`shopflow/src/main/java/org/learningfromexperience/shopflow/pricing/PriceKey.java`
+
+```java
+// before
+        return productId.equals(that.productId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId);
+// after
+        return productId.equals(that.productId) && region == that.region;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(productId, region);
+```
+
+Imports need no change. The fix covers every caller, since they all go through `PriceKey`: `CatalogController` and `PricingService`. I did not check the fix at a pause, so it is not verified. Another reasonable option is to make `PriceKey` a `record`, which generates equals and hashCode from both fields.
+
+**Regression risk:** the cache will hold one entry per product and region, so it uses more memory. The change does not affect the cache key's other callers, since none exist beyond `CatalogController`.
+
+## Test
+
+Not written or run. A focused test would call `pricingService.priceFor(new PriceKey("P-HEADPHONES", EAST))` and then `priceFor(new PriceKey("P-HEADPHONES", WEST))`, and assert `2999.00` then `3149.00`. It should fail before the fix and pass after it. Alternatively, a `@SpringBootTest` could call `/api/products?region=east` followed by `?region=west`.
+
+## How to check
+
+- **Before the fix (run in this session):** `GET /api/products?region=east`, then `?region=west`. Wireless Headphones was `2999.00` for both. The logs confirm the cache hit described above.
+- **After the fix:** the same two calls should give `2999.00` then `3149.00`. The West value is 2999 × 1.05 = 3148.95, rounded to 3149, which matches your expected price. This is predicted, not yet run.
+
+## Evidence
+
+- `shopflow/.../pricing/PriceKey.java:31`: `productId.equals(that.productId)` compares only the product id. Logpoint output: `EQUALS this=PriceKey[P-HEADPHONES, WEST] other=PriceKey[P-HEADPHONES, EAST]`.
+- `shopflow/.../pricing/PriceKey.java:35-36`: `hashCode` uses only `productId`. Not logged; inferred from the code.
+- `shopflow/.../pricing/PricingService.java:26-34`: `@Cacheable(PRICE_CACHE)` on `priceFor(PriceKey)`. The West requests logged no `PRICE COMPUTED` line, so `priceFor` did not run.
+- `shopflow/.../pricing/Region.java:12-13`: EAST has 0% and WEST has 5%, as you described.
+- `shopflow/.../catalog/CatalogController.java:30`: parses `region` and passes it into the `PriceKey`.
+
+**Cleanup:** I stopped debug session 15, removed my three logpoints (bp#1–bp#3), and left the two breakpoints that were already in the project. Port 8080 no longer answers. No project files were changed.
