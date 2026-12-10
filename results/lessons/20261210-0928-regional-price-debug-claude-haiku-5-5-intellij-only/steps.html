@@ -23,5 +23,44 @@
 <tr class="agent"><td></td><td>09:29:20</td><td></td><td colspan="2"><p>The breakpoint is set. The response reports three total, so there are other breakpoints in the project too. Next I need the debugger start tool.</p>
 </td></tr>
 <tr><td>12</td><td>09:29:21</td><td>50 ms</td><td>ToolSearch · query=select:mcp__idea__xdebug_start_debugger_session</td><td></td></tr>
-<tr><td>13</td><td>09:29:22</td><td><span class="run">running…</span></td><td>IntelliJ IDEA: xdebug_start_debugger_session · filePath=ShopFlowApplication.java · line=9 · timeout=120000</td><td></td></tr>
+<tr><td>13</td><td>09:29:22</td><td>31 s</td><td>IntelliJ IDEA: xdebug_start_debugger_session · filePath=ShopFlowApplication.java · line=9 · timeout=120000</td><td>{&quot;sessionId&quot;:&quot;11&quot;,&quot;name&quot;:&quot;ShopFlowApplication&quot;,&quot;state&quot;:&quot;running&quot;,&quot;runConfigurationName&quot;:&quot;ShopFlowAp…</td></tr>
+<tr class="agent"><td></td><td>09:29:55</td><td></td><td colspan="2"><p>The app is starting under the debugger. Next I'll wait for port 8080 and send the East request, which should hit the breakpoint.</p>
+</td></tr>
+<tr><td>14</td><td>09:29:55</td><td>24 s</td><td>Shell: Wait for app on 8080, then request East catalog in background</td><td>up</td></tr>
+<tr><td>15</td><td>09:29:56</td><td>45 s</td><td>IntelliJ IDEA: xdebug_control_session · action=WAIT_FOR_PAUSE · sessionId=11 · timeout=120000</td><td>{&quot;status&quot;:&quot;paused&quot;,&quot;sessionId&quot;:&quot;11&quot;,&quot;newPosition&quot;:{&quot;filePath&quot;:&quot;file://C:/All_GitHub_Desktop/agentic…</td></tr>
+<tr class="agent"><td></td><td>09:30:44</td><td></td><td colspan="2"><p>The debugger paused on the first cache miss, which is P-SPEAKER for East. I'll add a condition so it only stops on the Headphones product, then resume.</p>
+</td></tr>
+<tr><td>16</td><td>09:30:44</td><td>178 ms</td><td>IntelliJ IDEA: xdebug_set_breakpoints</td><td>{&quot;results&quot;:[{&quot;index&quot;:0,&quot;success&quot;:true,&quot;breakpointId&quot;:&quot;bp#1&quot;,&quot;added&quot;:{&quot;id&quot;:&quot;bp#1&quot;,&quot;type&quot;:&quot;java-line&quot;…</td></tr>
+<tr><td>17</td><td>09:30:45</td><td>163 ms</td><td>IntelliJ IDEA: xdebug_control_session · action=RESUME · sessionId=11 · timeout=0</td><td>{&quot;status&quot;:&quot;running&quot;,&quot;sessionId&quot;:&quot;11&quot;,&quot;breakpointErrorsTail&quot;:[]}</td></tr>
+<tr><td>18</td><td>09:30:46</td><td>5 s</td><td>IntelliJ IDEA: xdebug_control_session · action=WAIT_FOR_PAUSE · sessionId=11 · timeout=60000</td><td>{&quot;status&quot;:&quot;paused&quot;,&quot;sessionId&quot;:&quot;11&quot;,&quot;newPosition&quot;:{&quot;filePath&quot;:&quot;file://C:/All_GitHub_Desktop/agentic…</td></tr>
+<tr class="agent"><td></td><td>09:30:53</td><td></td><td colspan="2"><p>Paused on the East miss for Headphones, with <code>key = PriceKey[P-HEADPHONES, EAST]</code>. I'll let it finish, then send the West request and see whether it stops at the same breakpoint.</p>
+</td></tr>
+<tr><td>19</td><td>09:30:53</td><td>235 ms</td><td>IntelliJ IDEA: xdebug_control_session · action=RESUME · sessionId=11 · timeout=0</td><td>{&quot;status&quot;:&quot;running&quot;,&quot;sessionId&quot;:&quot;11&quot;,&quot;breakpointErrorsTail&quot;:[]}</td></tr>
+<tr><td>20</td><td>09:30:54</td><td>4 s</td><td>Shell: Fetch East then West catalogs and show Headphones price</td><td>,{&quot;id&quot;:&quot;P-HEADPHONES&quot;,&quot;name&quot;:&quot;Wireless Headphones&quot;,&quot;description&quot;:&quot;Over-ear, active noise cancelling…</td></tr>
+<tr class="agent"><td></td><td>09:30:58</td><td></td><td colspan="2"><p>The West request returned 2999, which reproduces the bug. Next I'll check the breakpoint hit count to confirm that West never reached the method body.</p>
+</td></tr>
+<tr><td>21</td><td>09:30:59</td><td>99 ms</td><td>IntelliJ IDEA: xdebug_list_breakpoints · sessionId=11</td><td>{&quot;breakpoints&quot;:[{&quot;id&quot;:&quot;default-java-exception&quot;,&quot;type&quot;:&quot;java-exception&quot;,&quot;enabled&quot;:false,&quot;owner&quot;:&quot;use…</td></tr>
+<tr class="agent"><td></td><td>09:31:01</td><td></td><td colspan="2"><p>The breakpoint was never hit by the West request, so the method body was skipped. Last, I'll stop the session and remove the breakpoint I added so the IDE is left as it was.</p>
+</td></tr>
+<tr><td>22</td><td>09:31:01</td><td>2 s</td><td>IntelliJ IDEA: xdebug_control_session · action=STOP · sessionId=11</td><td>{&quot;status&quot;:&quot;stopped&quot;,&quot;sessionId&quot;:&quot;11&quot;,&quot;breakpointErrorsTail&quot;:[]}</td></tr>
+<tr class="err"><td>23</td><td>09:31:02</td><td>1 s</td><td>IntelliJ IDEA: xdebug_remove_breakpoints · breakpointIds=[&quot;bp#1&quot;]</td><td>ERROR No argument is passed for required parameter 'breakpoints'</td></tr>
+<tr><td>24</td><td>09:31:05</td><td>92 ms</td><td>IntelliJ IDEA: xdebug_remove_breakpoints</td><td>{&quot;results&quot;:[{&quot;index&quot;:0,&quot;success&quot;:true,&quot;removed&quot;:true,&quot;removedCount&quot;:1,&quot;breakpointId&quot;:&quot;bp#1&quot;,&quot;messag…</td></tr>
+<tr class="agent"><td></td><td>09:31:11</td><td></td><td colspan="2"><p>The bug is a cache-key collision: <code>PriceKey</code> ignores the region, so the first region to load a product's price is the price every other region gets for as long as the cache holds it. I reproduced it in the IntelliJ debugger and changed no code.</p>
+<p><strong>What the debugger showed</strong> (ShopFlow started under the debugger, session 11)</p>
+<ol>
+<li>A request for <code>/api/products?region=east</code> paused at <code>PricingService.java:31</code>, the first line that computes a price. The breakpoint was conditioned on <code>P-HEADPHONES</code>. The paused frame shows <code>key = PriceKey[P-HEADPHONES, EAST]</code>, so this was a real cache miss for East.</li>
+<li>After East finished, a request for <code>/api/products?region=west</code> returned Wireless Headphones at <code>2999.00</code>, not <code>3149</code>. It never paused at the breakpoint, so <code>priceFor</code> never ran for West.</li>
+</ol>
+<p><strong>Why</strong></p>
+<ul>
+<li><code>CatalogController.products</code> calls <code>pricingService.priceFor(new PriceKey(p.getId(), deliveryRegion))</code>.</li>
+<li><code>PricingService.priceFor</code> is annotated <code>@Cacheable(PRICE_CACHE)</code> with a single argument, so Spring uses the <code>PriceKey</code> object itself as the cache key.</li>
+<li><code>PriceKey.equals</code> and <code>hashCode</code> compare only <code>productId</code> (<code>pricing/PriceKey.java:23-37</code>). The region is left out.</li>
+<li>So <code>PriceKey[P-HEADPHONES, EAST]</code> and <code>PriceKey[P-HEADPHONES, WEST]</code> are equal keys. West's lookup finds East's cached <code>2999.00</code> and returns it without running the method.</li>
+<li>Whichever region asks for a product first fills the cache, which is why the result depends on the order you visit the regions. The cache clears when the demo data reset runs (<code>DemoDataService</code> clears all caches), which explains why a restart makes it look right again.</li>
+</ul>
+<p>The correct West price would be 2999 × 1.05 = 3148.95, which rounds to 3149.</p>
+<p><strong>Suggested fix (not applied):</strong> include the region in <code>PriceKey.equals</code> and <code>hashCode</code> (or make <code>PriceKey</code> a record). That is a one-file change in <code>pricing/PriceKey.java</code>.</p>
+<p><strong>Cleanup:</strong> I stopped the debug session and removed the breakpoint I added. The IDE's two default exception breakpoints were already there and remain. No files in the repo were modified.</p>
+</td></tr>
 </table>

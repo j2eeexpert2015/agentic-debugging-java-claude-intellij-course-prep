@@ -1,0 +1,20 @@
+The bug is a cache-key collision: `PriceKey` ignores the region, so the first region to load a product's price is the price every other region gets for as long as the cache holds it. I reproduced it in the IntelliJ debugger and changed no code.
+
+**What the debugger showed** (ShopFlow started under the debugger, session 11)
+
+1. A request for `/api/products?region=east` paused at `PricingService.java:31`, the first line that computes a price. The breakpoint was conditioned on `P-HEADPHONES`. The paused frame shows `key = PriceKey[P-HEADPHONES, EAST]`, so this was a real cache miss for East.
+2. After East finished, a request for `/api/products?region=west` returned Wireless Headphones at `2999.00`, not `3149`. It never paused at the breakpoint, so `priceFor` never ran for West.
+
+**Why**
+
+- `CatalogController.products` calls `pricingService.priceFor(new PriceKey(p.getId(), deliveryRegion))`.
+- `PricingService.priceFor` is annotated `@Cacheable(PRICE_CACHE)` with a single argument, so Spring uses the `PriceKey` object itself as the cache key.
+- `PriceKey.equals` and `hashCode` compare only `productId` (`pricing/PriceKey.java:23-37`). The region is left out.
+- So `PriceKey[P-HEADPHONES, EAST]` and `PriceKey[P-HEADPHONES, WEST]` are equal keys. West's lookup finds East's cached `2999.00` and returns it without running the method.
+- Whichever region asks for a product first fills the cache, which is why the result depends on the order you visit the regions. The cache clears when the demo data reset runs (`DemoDataService` clears all caches), which explains why a restart makes it look right again.
+
+The correct West price would be 2999 × 1.05 = 3148.95, which rounds to 3149.
+
+**Suggested fix (not applied):** include the region in `PriceKey.equals` and `hashCode` (or make `PriceKey` a record). That is a one-file change in `pricing/PriceKey.java`.
+
+**Cleanup:** I stopped the debug session and removed the breakpoint I added. The IDE's two default exception breakpoints were already there and remain. No files in the repo were modified.
