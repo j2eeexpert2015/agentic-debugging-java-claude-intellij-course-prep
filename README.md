@@ -121,8 +121,8 @@ run-round.cmd 1 twostep                 debugging, then the fix as a follow-up i
 run-round.cmd 1 twostep failed-order    the same for failed-order only
 run-round.cmd 1 e2e                     the browser-test prompts (-playwright and -selenium in the name)
 run-round.cmd 1 e2e-debug               the browser-test prompts, debugging only
-run-round.cmd 1 fix lessons             the lessons' fix prompts (prompts\lessons\; not lesson 7, a browser test)
-run-round.cmd 1 e2e lessons             the lessons' browser-test prompts (lesson 7)
+run-round.cmd 1 fix lessons             the lessons' fix prompts (prompts\lessons\; not missing-order-playwright, a browser test)
+run-round.cmd 1 e2e lessons             the lessons' browser-test prompts (missing-order-playwright)
 run-round.cmd 1 fix exercises           the exercises' fix prompts
 ```
 
