@@ -65,7 +65,8 @@ rem timestamp) is copied to <prompt>-run<N>-session.jsonl, and <prompt>-run<N>-t
 rem long it took, the slowest steps and the totals. It needs no recorder, so it works for IntelliJ-only runs too.
 rem
 rem Two steps (twostep): the debugging prompt runs first, read-only, in a new session with a known ID; then the
-rem follow-up from followup\<scenario>.txt (or followup\default.txt) runs in the same session
+rem follow-up from the course repository's prompts\lessons\followup\<scenario>.txt if there is one, else from
+rem followup\<scenario>.txt (or followup\default.txt) here, runs in the same session
 rem (--resume with that ID; --continue would skip sessions started with -p) and may change code. Both answers go into
 rem one report, as when you reply in the same conversation; the fix is checked as after a -fix prompt. Browser-test
 rem prompts are left out of this mode.
@@ -206,6 +207,7 @@ set "FOLLOWUP="
 if defined TWOSTEP (
   set "FUFILE=%HERE%followup\%KEY%.txt"
   if not exist "%HERE%followup\%KEY%.txt" set "FUFILE=%HERE%followup\default.txt"
+  if exist "%COURSE%\prompts\lessons\followup\%KEY%.txt" set "FUFILE=%COURSE%\prompts\lessons\followup\%KEY%.txt"
 )
 if defined TWOSTEP for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "(((Get-Content -LiteralPath '%FUFILE%') -join ' ') -replace '\s+',' ').Trim()"`) do set "FOLLOWUP=%%p"
 for /l %%i in (1,1,%RUNS%) do if not defined ABORT call :one %%i

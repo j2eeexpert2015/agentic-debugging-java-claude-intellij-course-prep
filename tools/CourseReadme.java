@@ -21,9 +21,11 @@ import java.util.regex.Pattern;
  * COURSE.md has two tables: under "## Lessons" one row per lesson (number, title, scenario link), under
  * "## Exercises" one row per exercise (scenario link, what you see). A scenario is a link to {@code lessons/<page>.md}
  * whose text is the scenario's name; its prompts are {@code <scenario>-debug.txt} and {@code <scenario>-fix.txt} in
- * {@code prompts/lessons/} or {@code prompts/exercises/}. A prompt file may be wrapped over several lines: they are
- * joined with spaces, as run-round.cmd does, and wrapped again at {@value #WIDTH} characters, so GitHub shows each
- * prompt without a scroll bar. The section sits between the lines {@code <!-- lessons:start -->} and
+ * {@code prompts/lessons/} or {@code prompts/exercises/}. A scenario may also have a follow-up prompt for the same
+ * session, {@code prompts/lessons/followup/<scenario>.txt}: it is shown after the debugging prompt as the second step.
+ * A prompt file may be wrapped over several lines: the lines of a paragraph are joined with spaces, as run-round.cmd
+ * does, and wrapped again at {@value #WIDTH} characters, so GitHub shows each prompt without a scroll bar. Blank lines
+ * between paragraphs and lines that start with "- " (a list) are kept. The section sits between the lines {@code <!-- lessons:start -->} and
  * {@code <!-- lessons:end -->}; a short contents table with a link to each heading sits between
  * {@code <!-- index:start -->} and {@code <!-- index:end -->}, near the top. The rest of README.md is left as it is.
  */
@@ -143,7 +145,8 @@ public final class CourseReadme {
         out.append("Written by `tools/CourseReadme.java` in the course prep kit from [COURSE.md](COURSE.md) and `prompts/`:\n");
         out.append("change those, not this section. Paste a prompt into Claude Code in IntelliJ IDEA's terminal, with the\n");
         out.append("demos project open. Each scenario has two prompts that differ only in the last sentence: **Debug** only\n");
-        out.append("investigates; **Fix and verify** also changes the code and shows that it works.\n");
+        out.append("investigates; **Fix and verify** also changes the code and shows that it works. Where a scenario has a\n");
+        out.append("follow-up, **Step 1** and **Step 2** go into the same Claude Code session, one after the other.\n");
         boolean lessonsDone = false, exercisesDone = false;
         for (Row r : rows) {
             if (r.lesson() && !lessonsDone) {
@@ -173,15 +176,60 @@ public final class CourseReadme {
         if (whatYouSee != null && !whatYouSee.isBlank()) out.append(". What you see: ").append(whatYouSee);
         out.append('\n');
         for (String scenario : scenarios) {
+            Path followup = course.resolve("prompts").resolve("lessons").resolve("followup").resolve(scenario + ".txt");
+            boolean twoSteps = Files.isRegularFile(followup);
             for (String kind : new String[]{"debug", "fix"}) {
                 Path file = find(course, scenario + "-" + kind + ".txt");
                 if (file == null) continue;
-                String prompt = String.join(" ", Files.readAllLines(file, StandardCharsets.UTF_8)).replaceAll("\\s+", " ").strip();
-                out.append("\n**").append(kind.equals("debug") ? "Debug" : "Fix and verify").append("** (`")
-                        .append(course.relativize(file).toString().replace('\\', '/')).append("`):\n\n```text\n")
-                        .append(wrap(prompt)).append("\n```\n");
+                String label = kind.equals("debug")
+                        ? (twoSteps ? "Step 1: investigate" : "Debug")
+                        : (twoSteps ? "Or in one prompt: fix and verify" : "Fix and verify");
+                appendPrompt(out, course, label, file);
+                if (kind.equals("debug") && twoSteps) {
+                    appendPrompt(out, course, "Step 2: fix and verify, in the same session", followup);
+                }
             }
         }
+    }
+
+    private static void appendPrompt(StringBuilder out, Path course, String label, Path file) throws IOException {
+        out.append("\n**").append(label).append("** (`")
+                .append(course.relativize(file).toString().replace('\\', '/')).append("`):\n\n```text\n")
+                .append(promptText(file)).append("\n```\n");
+    }
+
+    /**
+     * The prompt as shown in the README: the lines of each paragraph joined with spaces and wrapped again; blank lines
+     * between paragraphs and list lines ("- ...") kept, each list line wrapped on its own.
+     */
+    static String promptText(Path file) throws IOException {
+        List<String> blocks = new ArrayList<>();
+        List<String> lines = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            String line = raw.strip();
+            boolean item = line.startsWith("- ");
+            if (line.isEmpty() || item) {
+                if (current.length() > 0) lines.add(current.toString());
+                current.setLength(0);
+                if (line.isEmpty()) {
+                    if (!lines.isEmpty()) blocks.add(String.join("\n", lines));
+                    lines.clear();
+                    continue;
+                }
+            }
+            if (current.length() > 0) current.append(' ');
+            current.append(line);
+        }
+        if (current.length() > 0) lines.add(current.toString());
+        if (!lines.isEmpty()) blocks.add(String.join("\n", lines));
+        List<String> out = new ArrayList<>();
+        for (String block : blocks) {
+            List<String> wrapped = new ArrayList<>();
+            for (String line : block.split("\n")) wrapped.add(wrap(line.replaceAll("\\s+", " ").strip()));
+            out.add(String.join("\n", wrapped));
+        }
+        return String.join("\n\n", out);
     }
 
     /** The prompt file in prompts/lessons/ or prompts/exercises/, or null. */
