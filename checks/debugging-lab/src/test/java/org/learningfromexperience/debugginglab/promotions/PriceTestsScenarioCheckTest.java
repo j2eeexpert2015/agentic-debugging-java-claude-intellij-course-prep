@@ -19,7 +19,7 @@ class PriceTestsScenarioCheckTest {
 
     @BeforeEach
     void startWithoutPromotions() {
-        PromotionRegistry.deactivate("DIWALI20");
+        PromotionRegistry.deactivate("NEWYEAR20");
         PromotionRegistry.deactivate("WEEKEND10");
     }
 
@@ -35,11 +35,11 @@ class PriceTestsScenarioCheckTest {
     }
 
     @Test
-    @DisplayName("Price tests: PriceCalculatorTest fails when it runs after FestivePromotionTest")
+    @DisplayName("Price tests: PriceCalculatorTest fails when it runs after NewYearSaleTest")
     void priceCalculatorTestFailsInTheFullRun() {
         EngineTestKit.engine("junit-jupiter")
                 .configurationParameter("junit.jupiter.testclass.order.default", CLASS_ORDER)
-                .selectors(selectClass(FestivePromotionTest.class), selectClass(PriceCalculatorTest.class))
+                .selectors(selectClass(NewYearSaleTest.class), selectClass(PriceCalculatorTest.class))
                 .execute()
                 .testEvents()
                 .assertStatistics(stats -> stats.succeeded(2).failed(2));
